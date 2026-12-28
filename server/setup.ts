@@ -48,21 +48,24 @@ export const checklist = () =>
     const add = (name: string, ok: boolean, note: string) => (checks.push({ name, ok, note }), ok);
     add("Database", Boolean(config.databaseUrl), config.databaseUrl ? "Connected." : "Set DATABASE_URL.");
     add("Secret seed", config.masterSeed.length >= 32, config.masterSeed.length >= 32 ? "Set. Copy MASTER_SEED from Render and keep it somewhere safe and offline." : "Set MASTER_SEED to at least 32 random characters.");
+    const seeded = config.masterSeed.length >= 32, me = seeded ? keeper().publicKey.toBase58() : undefined;
+    if (seeded && config.databaseUrl) {
+      const n = await stock();
+      add("flappy addresses", n > 0, finderReady() ? `${n} ready, each ending in ${ENDING} in some mix of capitals. More are found in the background.` : `${n} ready. The finder didn't compile, so no more will be found.`);
+    }
     if (!config.rpcUrl) add("Solana RPC", false, "Add RPC_URL in Render. Use a paid plan from Helius, Triton or QuickNode.");
-    if (!chainReady()) return { live: false, checks };
+    if (!chainReady()) return { live: false, keeper: me, checks };
     let up = false;
     try { await connection().getSlot(); up = true; add("Solana RPC", true, "Answering."); } catch { add("Solana RPC", false, "RPC_URL is set but not answering. Check the address and key."); }
-    if (!up) return { live: false, keeper: keeper().publicKey.toBase58(), checks };
+    if (!up) return { live: false, keeper: me, checks };
     // Holder payouts need an index that free endpoints switch off. An unused mint keeps the answer tiny.
     const index = await connection().getProgramAccounts(new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"), { dataSlice: { offset: 0, length: 0 }, filters: [{ memcmp: { offset: 0, bytes: Keypair.generate().publicKey.toBase58() } }] }).then(() => true, () => false);
     add("Holder lookups", index, index ? "This RPC can list a coin's holders." : "This RPC won't list holders, so holder payouts and draws can't run. Use a paid plan.");
     const sol = await balance().catch(() => 0), table = await lookupTable().catch(() => null);
     add("Keeper wallet", sol >= NEED, `${sol.toFixed(4)} SOL. ${sol >= 0.05 ? "It pays network fees." : "Send it about 0.1 SOL. It pays network fees."}`);
     add("Lookup table", Boolean(table), table ? "Made. A launch and its tax lock go in one transaction." : "Made automatically a minute after the keeper has SOL.");
-    const n = await stock();
-    add("flappy addresses", n > 0, finderReady() ? `${n} ready, each ending in ${ENDING} in some mix of capitals. More are found in the background.` : `${n} ready. The finder didn't compile, so no more will be found.`);
     if (sol >= NEED && table) { const r = await cached("rehearsal", 600_000, rehearse).catch((e) => ({ ok: false, note: String(e.message).slice(0, 200) })); add("Launch rehearsal", r.ok, r.note); if (!r.ok) forget("rehearsal"); }
     else add("Launch rehearsal", false, "Runs once the keeper has SOL and the lookup table is made.");
     // Missing addresses only mean ordinary ones, so they don't hold launches back.
-    return { live: checks.every((c) => c.ok || c.name === "flappy addresses"), keeper: keeper().publicKey.toBase58(), checks };
+    return { live: checks.every((c) => c.ok || c.name === "flappy addresses"), keeper: me, checks };
   });

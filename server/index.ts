@@ -171,7 +171,7 @@ app.use((e: any, _q: Request, res: Response, _n: NextFunction) => {
 async function main() {
   await openDb();
   if (config.sample) { await seedSamples(); moveSamples(); }
-  app.listen(config.port, () => console.log(`Flappy on ${config.siteUrl}${chainReady() ? "" : " (preview: RPC_URL and MASTER_SEED are not set)"}`));
+  app.listen(config.port, () => console.log(`Flappy on ${config.siteUrl}${chainReady() ? "" : " (preview: launches are off, see /setup)"}`));
   if (config.databaseUrl && config.masterSeed.length >= 32) {
     const top = () => keepStocked().catch((e) => console.error("finder", e.message));
     void top(); setInterval(top, 60_000).unref();
