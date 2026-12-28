@@ -1,0 +1,73 @@
+import "@fontsource-variable/archivo/wdth.css";
+import "@fontsource/martian-mono/400.css";
+import "@fontsource/martian-mono/600.css";
+import "@fontsource/jersey-10/latin.css";
+import "./style.css";
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, MemoryRouter, Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { connect, disconnect, useWallet } from "./wallet";
+import { short, useApi } from "./lib";
+import { Logo } from "./pixels";
+import { Ticker } from "./card";
+import { useBeat } from "./live";
+import { Home } from "./home";
+import { Launch } from "./launch";
+import { Coin } from "./coin";
+import { Docs, Templates } from "./docs";
+
+let openWallets: () => void = () => {};
+export const askWallet = () => openWallets();
+
+function WalletButton() {
+  const { wallets, account, wallet } = useWallet();
+  const dlg = useRef<HTMLDialogElement>(null), [error, setError] = useState("");
+  openWallets = () => { setError(""); dlg.current?.showModal(); };
+  return (
+    <>
+      <button className="btn ghost" onClick={openWallets}>{account ? short(account.address) : "Connect wallet"}</button>
+      <dialog ref={dlg} onClick={(e) => e.target === dlg.current && dlg.current?.close()}>
+        <div className="dlg frame">
+          <h2>{account ? wallet.name : "Connect a wallet"}</h2>
+          {account ? <>
+            <p className="mono break">{account.address}</p>
+            <button className="btn" onClick={() => { void disconnect(); dlg.current?.close(); }}>Disconnect</button>
+          </> : wallets.length ? wallets.map((w) => (
+            <button key={w.name} className="wallet" onClick={() => connect(w).then(() => dlg.current?.close(), () => setError(`${w.name} didn't connect. Unlock it and try again.`))}>
+              <img src={w.icon} alt="" width="28" height="28" />{w.name}
+            </button>
+          )) : <p>No Solana wallet found in this browser. Install Phantom, Solflare or Backpack, then reload. On a phone, open this site inside your wallet app.</p>}
+          {error && <p className="err" role="alert">{error}</p>}
+          <button className="btn ghost" onClick={() => dlg.current?.close()}>Close</button>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+function Shell() {
+  const { data: status } = useApi("/status"), at = useLocation(), beat = useBeat(), small = innerWidth <= 640;
+  useEffect(() => { scrollTo(0, 0); }, [at.pathname]);
+  return (
+    <>
+      <header>
+        <Link to="/" className="brand" aria-label="Levy home"><Logo beat={beat} size={small ? 2 : 4} /></Link>
+        <nav><NavLink to="/" end>Coins</NavLink><NavLink to="/vaults">Vaults</NavLink><NavLink to="/docs">Docs</NavLink></nav>
+        <Link to="/launch" className="btn">Launch a coin</Link><WalletButton />
+      </header>
+      {status && !status.ready && <p className="notice">Preview only. {status.sample ? "The coins shown are samples, and launching" : "Launching"} and trading switch on once the server is connected to Solana.</p>}
+      <Ticker />
+      <main>
+        <Routes>
+          <Route path="/" element={<Home />} /><Route path="/launch" element={<Launch status={status} />} />
+          <Route path="/coin/:mint" element={<Coin status={status} />} /><Route path="/vaults" element={<Templates />} />
+          <Route path="/docs" element={<Docs status={status} />} />
+          <Route path="*" element={<section className="empty"><h1>Page not found</h1><Link to="/" className="btn">See all coins</Link></section>} />
+        </Routes>
+      </main>
+      <footer>Levy is an independent site built on Pump.fun's public programs. It is not run by or affiliated with Pump.fun or Flap.</footer>
+    </>
+  );
+}
+const Router = import.meta.env.VITE_PREVIEW ? MemoryRouter : BrowserRouter;
+createRoot(document.getElementById("root")!).render(<Router><Shell /></Router>);

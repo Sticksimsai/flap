@@ -1,0 +1,52 @@
+{
+  "name": "levy",
+  "version": "0.1.0",
+  "description": "Tax-split launchpad on Pump.fun",
+  "scripts": {
+    "dev": "tsx watch server/index.ts",
+    "dev:web": "vite --config web/vite.config.mts",
+    "build": "vite build --config web/vite.config.mts",
+    "start": "tsx server/index.ts",
+    "setup": "tsx scripts/setup.ts",
+    "check": "tsc -p .",
+    "test": "tsx --test test/*.test.ts",
+    "preview": "tsx scripts/preview.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@fontsource-variable/archivo": "^6.0.1",
+    "@fontsource/jersey-10": "^6.0.0",
+    "@fontsource/martian-mono": "^6.0.1",
+    "@pump-fun/pump-sdk": "^4.3.2",
+    "@pump-fun/pump-swap-sdk": "^2.2.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@wallet-standard/app": "^1.1.1",
+    "bs58": "^6.0.0",
+    "express": "^5.3.0",
+    "lightweight-charts": "^5.4.0",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
+    "tsx": "^4.23.16",
+    "tweetnacl": "^1.0.3",
+    "vite": "^8.4.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bn.js": "^5.2.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.3"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}
