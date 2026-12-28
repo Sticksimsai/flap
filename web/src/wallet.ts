@@ -13,7 +13,7 @@ function usable() {
 api.on("register", () => { set({ wallets: usable() }); void resume(); });
 api.on("unregister", () => set({ wallets: usable() }));
 
-const remember = (name: string | null) => { try { name ? localStorage.setItem("levy:wallet", name) : localStorage.removeItem("levy:wallet"); } catch { /* private window */ } };
+const remember = (name: string | null) => { try { name ? localStorage.setItem("flappy:wallet", name) : localStorage.removeItem("flappy:wallet"); } catch { /* private window */ } };
 let off: (() => void) | undefined;
 export async function connect(w: any, silent = false) {
   const { accounts } = await w.features["standard:connect"].connect(silent ? { silent: true } : undefined);
@@ -31,7 +31,7 @@ export async function disconnect() {
 async function resume() {
   if (state.account) return;
   let name: string | null = null;
-  try { name = localStorage.getItem("levy:wallet"); } catch { /* private window */ }
+  try { name = localStorage.getItem("flappy:wallet"); } catch { /* private window */ }
   const w = state.wallets.find((x) => x.name === name);
   if (w) await connect(w, true).catch(() => {});
 }

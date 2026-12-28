@@ -164,7 +164,7 @@ app.use((e: any, _q: Request, res: Response, _n: NextFunction) => {
 async function main() {
   await openDb();
   if (config.sample) { await seedSamples(); moveSamples(); }
-  app.listen(config.port, () => console.log(`Levy on ${config.siteUrl}${chainReady() ? "" : " (preview: RPC_URL and MASTER_SEED are not set)"}`));
+  app.listen(config.port, () => console.log(`Flappy on ${config.siteUrl}${chainReady() ? "" : " (preview: RPC_URL and MASTER_SEED are not set)"}`));
   if (chainReady() && config.keeperOn) void startKeeper();
 }
 main().catch((e) => { console.error(e); process.exit(1); });

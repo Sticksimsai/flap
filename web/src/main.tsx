@@ -51,7 +51,7 @@ function Shell() {
   return (
     <>
       <header>
-        <Link to="/" className="brand" aria-label="Levy home"><Logo beat={beat} size={small ? 2 : 4} /></Link>
+        <Link to="/" className="brand" aria-label="Flappy home"><Logo beat={beat} size={small ? 2 : 4} /></Link>
         <nav><NavLink to="/" end>Coins</NavLink><NavLink to="/vaults">Vaults</NavLink><NavLink to="/docs">Docs</NavLink></nav>
         <Link to="/launch" className="btn">Launch a coin</Link><WalletButton />
       </header>
@@ -65,7 +65,7 @@ function Shell() {
           <Route path="*" element={<section className="empty"><h1>Page not found</h1><Link to="/" className="btn">See all coins</Link></section>} />
         </Routes>
       </main>
-      <footer>Levy is an independent site built on Pump.fun's public programs. It is not run by or affiliated with Pump.fun or Flap.</footer>
+      <footer>Flappy is an independent site built on Pump.fun's public programs. It is not run by or affiliated with Pump.fun, Flap or the Flappy Bird game.</footer>
     </>
   );
 }

@@ -10,7 +10,7 @@ a{color:inherit;text-underline-offset:3px}p{text-wrap:pretty}small{display:block
 button,input,textarea{font:inherit;color:inherit;border-radius:0}button{cursor:pointer}
 :focus-visible{outline:2px solid var(--go);outline-offset:3px}::selection{background:var(--go);color:#000}
 .mono{font-family:var(--mono);font-size:.82em}.break{overflow-wrap:anywhere}.muted{color:var(--dim)}.up{color:var(--go)}.down{color:var(--bad)}
-.pixels{display:block;width:100%;height:100%;image-rendering:pixelated}.logo{display:inline-flex;align-items:center;gap:10px}.logo>span{display:block}.logo img{display:block;height:46px;width:auto;image-rendering:pixelated}
+.pixels{display:block;width:100%;height:100%;image-rendering:pixelated}.logo{display:inline-flex;align-items:center;gap:10px}.logo>span{display:block}.logo img{display:block;height:52px;width:auto;image-rendering:pixelated}
 
 /* panels: corners stepped in like pixels, with a drawn edge that follows them */
 .frame{--s:4px;--edge:var(--line);--fill:var(--panel);position:relative;isolation:isolate;

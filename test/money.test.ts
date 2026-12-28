@@ -9,11 +9,11 @@ import { AccountLayout, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import bs58 from "bs58";
 import BN from "bn.js";
 
-process.env.PGLITE_DIR = join(mkdtempSync(join(tmpdir(), "levy-")), "db");
+process.env.PGLITE_DIR = join(mkdtempSync(join(tmpdir(), "flappy-")), "db");
 process.env.RPC_URL = "http://localhost:1";
 process.env.MASTER_SEED = "ab".repeat(32);
 process.env.LOOKUP_TABLE = Keypair.generate().publicKey.toBase58();
-process.env.SITE_URL = "https://levy.example";
+process.env.SITE_URL = "https://flappy.example";
 const SOL = "So11111111111111111111111111111111111111112", USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
 type M = typeof import("../server/keeper"); type L = typeof import("../server/launch"); type C = typeof import("../server/chain"); type D = typeof import("../server/db"); type K = typeof import("../server/keys");

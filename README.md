@@ -1,7 +1,7 @@
-# Levy
+# Flappy
 
 A launchpad on Pump.fun where each coin's creator fee (its "tax") is split between burns, holder payouts, liquidity and vaults.
-It is a Solana take on the design of [Flap](https://flap.sh), written from scratch. "Levy" is a working name.
+Its mascot is a flying piggy bank. It is a Solana take on the design of [Flap](https://flap.sh), written from scratch.
 
 ## How Flap maps to Pump.fun
 

@@ -33,9 +33,10 @@ export function Pixels({ scene, cell = 4, className = "", label }: { scene: Fram
 }
 
 /* ---------- logo ---------- */
-const MARK = ["...###...", "...###...", "....#....", "#########", "#...#...#", "#...#...#", "##.###.##", "##.###.##"];
-const WORD = ["##....#####.##..##.##..##", "##....##....##..##.##..##", "##....####..##..##..####.", "##....##.....####....##..", "#####.#####...##.....##.."];
-/** The winged mark, then the name in pixels. `beat` changes send a glint across the letters. */
+/** The pig, small. # and digits are shades; dots are empty. */
+const MARK = ["...#..............", "...##....00000....", "...###44444444433.", "..444444444444433.", "..4555544444555443", "..4555544444505443", "..4550544444555444", "..4455444444444444", "#444442222222444##", "5444422022202444#5", ".444422222222444..", "..44444444444444..", "...444400044444...", "...##.445544.##...", "...##...55...##..."];
+const WORD = ["#####.##.....###..####..####..##..##", "##....##....##.##.##.##.##.##.##..##", "####..##....#####.####..####...####.", "##....##....##.##.##....##......##..", "##....#####.##.##.##....##......##.."];
+/** The flying pig, then the name in pixels. `beat` changes send a glint across the letters. */
 export function Logo({ beat = 0, size = 4 }: { beat?: number; size?: number }) {
   const at = useRef(-99), seen = useRef(beat), now = useRef(0);
   if (seen.current !== beat) { seen.current = beat; at.current = now.current; }
@@ -122,7 +123,7 @@ export const machine = (): MachineState => ({ bits: [], bins: KEYS.map(bin), fla
 export const feed = (m: MachineState, n: number) => { m.queue += n; m.flash = 1; };
 export const machineScene = (m: MachineState, share: () => Record<Cut, number>): Frame => (put, cols, rows, f) => {
   const s = share(), n = KEYS.length, mid = Math.floor(cols / 2), slot = cols / n, bw = Math.floor(slot) - 3;
-  const scale = rows > 80 ? 2 : 1, markH = 8 * scale, top = 10, bus = top + markH + 6, binTop = bus + 8, binH = rows - binTop;
+  const markH = MARK.length, top = 10, bus = top + markH + 6, binTop = bus + 8, binH = rows - binTop;
   const cx = (i: number) => Math.floor(slot * (i + 0.5));
   m.flash *= 0.9;
   // Pipes, drawn only to the routes in use.
@@ -130,8 +131,10 @@ export const machineScene = (m: MachineState, share: () => Record<Cut, number>):
   const on = KEYS.map((k) => s[k] > 0), xs = on.flatMap((o, i) => (o ? [cx(i)] : [])).concat(mid), lo = Math.min(...xs), hi = Math.max(...xs);
   put(lo - 1, bus, 1, hi - lo + 3, 3);
   KEYS.forEach((k, i) => { if (s[k] > 0) put(cx(i) - 1, bus, 1, 3, binTop - bus); });
-  // The mark is the machine: it brightens each time a trade passes through.
-  MARK.forEach((row, y) => [...row].forEach((c, x) => { if (c === "#") put(mid - 4 * scale - (scale > 1 ? 1 : 0) + x * scale, top + y * scale, m.flash > 0.12 && Math.random() < m.flash + 0.25 ? 5 : 4, scale, scale); }));
+  // The pig is the machine: tax goes in the top, and it jolts each time a trade lands.
+  const jolt = m.flash > 0.2 ? f % 2 : 0;
+  put(mid - 9, top + jolt, 0, 18, markH);
+  MARK.forEach((row, y) => [...row].forEach((c, x) => { if (c !== ".") put(mid - 9 + x, top + y + jolt, c === "#" ? 3 : m.flash > 0.5 && c === "4" ? 5 : Number(c)); }));
   if (m.queue > 0 && f % 2 === 0) {
     m.queue--;
     let r = Math.random() * 10_000, k = 0;

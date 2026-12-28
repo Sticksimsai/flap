@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: levy
+    name: flappy
     runtime: node
     region: frankfurt
     plan: starter # the keeper has to stay awake, so not the free plan
@@ -9,7 +9,7 @@ services:
     healthCheckPath: /health
     envVars:
       - { key: NODE_VERSION, value: "22" }
-      - { key: DATABASE_URL, fromDatabase: { name: levy-db, property: connectionString } }
+      - { key: DATABASE_URL, fromDatabase: { name: flappy-db, property: connectionString } }
       - { key: RPC_URL, sync: false }
       - { key: MASTER_SEED, sync: false }
       - { key: LOOKUP_TABLE, sync: false }
@@ -17,6 +17,6 @@ services:
       - { key: PLATFORM_WALLET, sync: false }
       - { key: PLATFORM_BPS, value: "0" }
 databases:
-  - name: levy-db
+  - name: flappy-db
     plan: basic-256mb
     region: frankfurt
