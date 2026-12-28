@@ -15,6 +15,7 @@ import { Home } from "./home";
 import { Launch } from "./launch";
 import { Coin } from "./coin";
 import { Docs, Templates } from "./docs";
+import { Setup } from "./setup";
 
 let openWallets: () => void = () => {};
 export const askWallet = () => openWallets();
@@ -55,17 +56,17 @@ function Shell() {
         <nav><NavLink to="/" end>Coins</NavLink><NavLink to="/vaults">Vaults</NavLink><NavLink to="/docs">Docs</NavLink></nav>
         <Link to="/launch" className="btn">Launch a coin</Link><WalletButton />
       </header>
-      {status && !status.ready && <p className="notice">Preview only. {status.sample ? "The coins shown are samples, and launching" : "Launching"} and trading switch on once the server is connected to Solana.</p>}
+      {status && !status.ready && <p className="notice">{status.sample ? "Preview only. The coins shown are samples, and launching and trading switch on once the server is connected to Solana." : <>Launches aren't open yet. <Link to="/setup">See what's left</Link></>}</p>}
       <Ticker />
       <main>
         <Routes>
           <Route path="/" element={<Home />} /><Route path="/launch" element={<Launch status={status} />} />
           <Route path="/coin/:mint" element={<Coin status={status} />} /><Route path="/vaults" element={<Templates />} />
-          <Route path="/docs" element={<Docs status={status} />} />
+          <Route path="/setup" element={<Setup />} /><Route path="/docs" element={<Docs status={status} />} />
           <Route path="*" element={<section className="empty"><h1>Page not found</h1><Link to="/" className="btn">See all coins</Link></section>} />
         </Routes>
       </main>
-      <footer>Flappy is an independent site built on Pump.fun's public programs. It is not run by or affiliated with Pump.fun, Flap or the Flappy Bird game.</footer>
+      <footer><p>Flappy is a Solana fork of <a href="https://flap.sh" target="_blank" rel="noreferrer">Flap</a>'s tax and vault design, built on Pump.fun. <Link to="/docs#fork">What we forked</Link></p><p>It is not run by or affiliated with Flap, Pump.fun or the Flappy Bird game.</p></footer>
     </>
   );
 }

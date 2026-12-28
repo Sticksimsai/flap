@@ -10,6 +10,8 @@ import { Problem, explain, prepareLaunch, relock, settleLaunch, submitStep, toRa
 import { claim, nextClaim, spendable, startKeeper } from "./keeper.js";
 import { COIN_DECIMALS, build, cached, global, pairs, pendingTax, pk, resolvePair, trade, type Coin } from "./chain.js";
 import { isAddress, type RouteKind } from "../shared/routes.js";
+import { checklist } from "./setup.js";
+import { keepStocked, stock, stopFinder } from "./vanity.js";
 import { moveSamples, seedSamples } from "./sample.js";
 
 const app = express();
@@ -41,10 +43,10 @@ const find = async (mint: unknown) => {
 
 app.get("/health", (_q, r) => void r.send("ok"));
 app.get("/api/status", run(async () => {
-  const base = { ready: chainReady(), sample: config.sample, platformBps: config.platformBps && config.platformWallet ? config.platformBps : 0 };
-  if (!base.ready) return { ...base, tax: { on: true, max: 1000 } };
+  const base = { ready: (await checklist()).live, trading: chainReady(), sample: config.sample, platformBps: config.platformBps && config.platformWallet ? config.platformBps : 0 };
+  if (!base.trading) return { ...base, tax: { on: true, max: 1000 } };
   const g = await global();
-  return { ...base, keeper: keeper().publicKey.toBase58(), tax: { on: g.creatorFeeConfigurable, max: Number(g.maxConfigurableCreatorFeeBps.toString()) } };
+  return { ...base, keeper: keeper().publicKey.toBase58(), vanity: await stock(), tax: { on: g.creatorFeeConfigurable, max: Number(g.maxConfigurableCreatorFeeBps.toString()) } };
 }));
 const DEMO_PAIRS = [
   { mint: "So11111111111111111111111111111111111111112", symbol: "SOL", name: "Solana", image: "", decimals: 9, program: "", kind: "sol" },
@@ -64,6 +66,7 @@ app.get("/api/coins", run(async (req) => {
               (select json_build_object('id',r.id,'kind',r.kind,'asset',r.asset,'amount',r.amount::text,'created_at',r.created_at) from receipts r where r.mint=coins.mint and r.status='confirmed' and r.kind<>'fuel' order by r.id desc limit 1) last
             from coins where status='live' and ($1='' or name ilike '%'||$1||'%' or symbol ilike '%'||$1||'%' or mint=$1) order by ${order} limit 100`, [s.replace(/[%_\\]/g, "\\$&")]);
 }));
+app.get("/api/setup", limit("setup", 30, 60), run(async () => checklist()));
 app.get("/api/live", run(async () => cached("live", 2000, () =>
   q(`select r.id::int id,r.mint,r.route,r.kind,r.asset,r.amount::text amount,r.recipients,r.created_at,c.symbol,c.image,c.quote_symbol,c.quote_decimals
      from receipts r join coins c on c.mint=r.mint where r.status='confirmed' and r.kind not in ('fuel','sweep') and c.status='live' order by r.id desc limit 20`))));
@@ -99,7 +102,11 @@ app.get("/api/coins/:mint/wallet/:wallet", limit("wallet", 60, 60), run(async (r
 /** Lets anyone re-run a draw: same entrants and same block give the same winner. */
 app.get("/api/coins/:mint/draws", run(async (req) => q("select id,slot::text,entrants,winner,created_at from draws where mint=$1 order by id desc limit 10", [req.params.mint])));
 
-app.post("/api/launch/prepare", limit("launch", 12, 600), run(async (req) => { needChain(); return prepareLaunch(req.body); }));
+app.post("/api/launch/prepare", limit("launch", 12, 600), run(async (req) => {
+  needChain();
+  if (!(await checklist()).live) throw new Problem("Launches aren't open yet. The setup page shows what's left.", 503);
+  return prepareLaunch(req.body);
+}));
 app.post("/api/launch/submit", limit("submit", 40, 600), run(async (req) => {
   needChain();
   const { id, index, tx, lastValidBlockHeight } = req.body ?? {};
@@ -165,6 +172,11 @@ async function main() {
   await openDb();
   if (config.sample) { await seedSamples(); moveSamples(); }
   app.listen(config.port, () => console.log(`Flappy on ${config.siteUrl}${chainReady() ? "" : " (preview: RPC_URL and MASTER_SEED are not set)"}`));
+  if (config.databaseUrl && config.masterSeed.length >= 32) {
+    const top = () => keepStocked().catch((e) => console.error("finder", e.message));
+    void top(); setInterval(top, 60_000).unref();
+    for (const s of ["SIGTERM", "SIGINT"] as const) process.once(s, () => { stopFinder(); process.exit(0); });
+  }
   if (chainReady() && config.keeperOn) void startKeeper();
 }
 main().catch((e) => { console.error(e); process.exit(1); });

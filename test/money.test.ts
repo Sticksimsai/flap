@@ -59,7 +59,7 @@ before(async () => {
   db = await import("../server/db"); chain = await import("../server/chain"); keys = await import("../server/keys"); launch = await import("../server/launch"); keep = await import("../server/keeper");
   await db.openDb();
   (chain.connection() as any).getBlockHeight = async () => height; // web3.js sets this one per instance
-  const { sharedAccounts } = await import("../scripts/setup");
+  const { sharedAccounts } = await import("../server/setup");
   const addresses = await sharedAccounts();
   P.getAddressLookupTable = async (k: PublicKey) => ({ value: new AddressLookupTableAccount({ key: k, state: { deactivationSlot: 2n ** 64n - 1n, lastExtendedSlot: 0, lastExtendedSlotStartIndex: 0, addresses } }) });
   const O = chain.pump.OnlinePumpSdk.prototype as any;
@@ -183,4 +183,29 @@ test("a time lock holds until its date, then pays in full", async () => {
   await keep.runRoute(c, "vault"); assert.equal(bal(w), 0n);
   c.alloc.vault.rows[0].unlock = String(unlock - 7200);
   await keep.runRoute(c, "vault"); assert.equal(bal(w), 200_000_000n);
+});
+test("a launch takes the nicest ready address, signs for it, and an abandoned one goes back", async () => {
+  const v = await import("../server/vanity"), nacl = (await import("tweetnacl")).default;
+  const plain = v.signerFor("7").publicKey.toBase58(), nicer = v.signerFor("-9").publicKey.toBase58();
+  await db.q("insert into mints(address,n,looks) values($1,'7',3),($2,'-9',1)", [plain, nicer]);
+  const user = Keypair.generate(), w = user.publicKey.toBase58();
+  const r = await launch.prepareLaunch(ask(w, alloc({ wallet: w, walletBps: 10_000 })));
+  assert.equal(r.mint, nicer); assert.equal(r.vanity, true);
+  assert.equal(await v.stock(), 1);
+  const t = VersionedTransaction.deserialize(Buffer.from(r.steps[0].tx, "base64")); t.sign([user]);
+  const P = Connection.prototype as any, was = P.sendRawTransaction; let raw!: Uint8Array;
+  P.sendRawTransaction = async (b: Uint8Array) => { raw = b; const s = bs58.encode(VersionedTransaction.deserialize(b).signatures[0]); done.set(s, "ok"); return s; };
+  await launch.submitStep(r.id, 0, Buffer.from(t.serialize()).toString("base64"), r.lastValidBlockHeight);
+  P.sendRawTransaction = was;
+  const out = VersionedTransaction.deserialize(raw), keysNeeded = out.message.staticAccountKeys.slice(0, 2);
+  keysNeeded.forEach((k, i) => assert.ok(nacl.sign.detached.verify(out.message.serialize(), out.signatures[i], k.toBytes()), `signature ${i}`));
+  await db.q("update coins set created_at=now()-interval '2 hours' where mint=$1", [r.mint]);
+  await launch.clearDrafts();
+  assert.equal(await v.stock(), 2);
+  assert.equal((await db.q("select 1 from coins where mint=$1", [r.mint])).length, 0);
+});
+test("two launches at once never share an address", async () => {
+  const v = await import("../server/vanity");
+  const got = await Promise.all([v.takeMint("a"), v.takeMint("b"), v.takeMint("c")]);
+  assert.equal(new Set(got.filter(Boolean)).size, 2); assert.equal(got.filter((g) => !g).length, 1);
 });

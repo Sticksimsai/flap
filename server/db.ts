@@ -33,6 +33,9 @@ create table if not exists claims(mint text not null, wallet text not null, stat
   at timestamptz not null default now(), primary key(mint, wallet));
 create table if not exists draws(id bigserial primary key, mint text not null, slot bigint not null, entrants jsonb not null,
   winner text, receipt bigint, created_at timestamptz not null default now());
+create table if not exists mints(address text primary key, n text not null, looks int not null, found_at timestamptz not null default now(),
+  used_by text, used_at timestamptz);
+create table if not exists settings(k text primary key, v text not null);
 create table if not exists prices(mint text not null, t bigint not null, price double precision not null, primary key(mint, t));
 `;
 

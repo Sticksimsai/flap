@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { VersionedTransaction } from "@solana/web3.js";
+import { Keypair, VersionedTransaction, type PublicKey } from "@solana/web3.js";
 import { config } from "./config.js";
 import { q, tx as dbTx } from "./db.js";
 import { keeper, mintKey, vaultKey } from "./keys.js";
+import { mintSigner, stock, takeMint } from "./vanity.js";
 import { checkAllocation, isAddress, toShareholders, type Allocation, type Shareholder } from "../shared/routes.js";
 import {
-  NATIVE_MINT, TOKEN_2022_PROGRAM_ID, amm, big, bn, connection, feeConfig, global, isSol, lookupTable, pack, pk, pump, push, resolvePair,
-  sdk, sigOf, tokenBalance, quoteAta,
+  NATIVE_MINT, TOKEN_2022_PROGRAM_ID, amm, big, bn, connection, feeConfig, global, isSol, lookupTable, pack, pairs, pk, pump, push, resolvePair,
+  sdk, sigOf, tokenBalance, quoteAta, type Pair,
 } from "./chain.js";
 
 export class Problem extends Error {
@@ -46,6 +47,35 @@ export function toRaw(s: string, decimals: number): bigint {
   return BigInt(m[1] + (m[2] ?? "").slice(0, decimals).padEnd(decimals, "0"));
 }
 
+type Parts = { mint: PublicKey; user: PublicKey; name: string; symbol: string; uri: string; pair: Pair; pumpQuote?: pump.PumpQuoteAccounts; taxBps: number | null; shares: Shareholder[] };
+/** Create the coin, opt it into fee sharing, then write the split. The last step can only ever happen once. */
+async function launchIxs({ mint, user, name, symbol, uri, pair, pumpQuote, taxBps, shares }: Parts) {
+  const quote = pk(pair.mint), quoteTokenProgram = pk(pair.program);
+  return [
+    await pump.PUMP_SDK.createV2Instruction({
+      mint, name, symbol, uri, creator: user, user, mayhemMode: false,
+      quoteMint: isSol(pair.mint) ? undefined : quote, quoteTokenProgram, creatorFeeBps: taxBps == null ? undefined : bn(taxBps), pumpQuote,
+    }),
+    await pump.PUMP_SDK.createFeeSharingConfig({ creator: user, mint, pool: null }),
+    await pump.PUMP_SDK.updateFeeSharesV2({
+      authority: user, mint, currentShareholders: [user], newShareholders: shares.map((s) => ({ address: pk(s.address), shareBps: s.bps })),
+      quoteMint: isSol(pair.mint) ? NATIVE_MINT : quote, quoteTokenProgram,
+    }),
+  ] as const;
+}
+/** Runs a full five-route launch through Solana's simulator with the keeper as creator. Nothing is sent or spent. */
+export async function rehearse(): Promise<{ ok: boolean; note: string }> {
+  const me = keeper().publicKey, mint = Keypair.generate().publicKey;
+  const pair = (await pairs()).find((p) => p.kind === "sol")!;
+  const allocation: Allocation = { wallet: me.toBase58(), walletBps: 2000, burnBps: 2000, holdersBps: 2000, liquidityBps: 2000, vaultBps: 2000, minHold: 1, vault: { template: "giveaway", rows: [{}] } };
+  const shares = toShareholders(allocation, (k) => vaultKey(mint.toBase58(), k).publicKey.toBase58());
+  const ixs = await launchIxs({ mint, user: me, name: "Rehearsal", symbol: "TEST", uri: `${config.siteUrl}/m/test`, pair, taxBps: null, shares });
+  const t = pack(me, [...ixs], (await connection().getLatestBlockhash()).blockhash, await lookupTable(), 900_000);
+  if (!t) return { ok: false, note: "It doesn't fit in one transaction until the lookup table is made." };
+  const r = (await connection().simulateTransaction(t, { sigVerify: false, replaceRecentBlockhash: true })).value;
+  return r.err ? { ok: false, note: explain({ message: JSON.stringify(r.err), logs: r.logs }) } : { ok: true, note: `Solana accepted a full launch in simulation, using ${Math.round((r.unitsConsumed ?? 0) / 1000)}k compute units.` };
+}
+
 export async function prepareLaunch(input: LaunchInput) {
   if (!isAddress(input.wallet)) throw new Problem("Connect a wallet first.");
   const name = input.name?.trim(), symbol = input.symbol?.trim().replace(/^\$/, "");
@@ -69,7 +99,9 @@ export async function prepareLaunch(input: LaunchInput) {
   }
 
   const id = randomUUID().replace(/-/g, "").slice(0, 16);
-  const mintKp = mintKey(id), mint = mintKp.publicKey, user = pk(input.wallet), quote = pk(pair.mint), quoteProgram = pk(pair.program);
+  // An address ending in "flappy" when one is ready, otherwise an ordinary one so nobody has to wait.
+  const ready = await takeMint(id), mint = ready ? pk(ready) : mintKey(id).publicKey;
+  const user = pk(input.wallet), quote = pk(pair.mint), quoteProgram = pk(pair.program);
   let shares: Shareholder[];
   try {
     shares = toShareholders(input.allocation, (k) => vaultKey(mint.toBase58(), k).publicKey.toBase58(),
@@ -81,15 +113,7 @@ export async function prepareLaunch(input: LaunchInput) {
   const image = `${config.siteUrl}/i/${id}`;
 
   const feeBps = taxBps == null ? undefined : bn(taxBps);
-  const create = await pump.PUMP_SDK.createV2Instruction({
-    mint, name, symbol, uri, creator: user, user, mayhemMode: false,
-    quoteMint: isSol(pair.mint) ? undefined : quote, quoteTokenProgram: quoteProgram, creatorFeeBps: feeBps, pumpQuote: resolved.pumpQuote?.accounts,
-  });
-  const share = await pump.PUMP_SDK.createFeeSharingConfig({ creator: user, mint, pool: null });
-  const lock = await pump.PUMP_SDK.updateFeeSharesV2({
-    authority: user, mint, currentShareholders: [user], newShareholders: shares.map((s) => ({ address: pk(s.address), shareBps: s.bps })),
-    quoteMint: isSol(pair.mint) ? NATIVE_MINT : quote, quoteTokenProgram: quoteProgram,
-  });
+  const [create, share, lock] = await launchIxs({ mint, user, name, symbol, uri, pair, pumpQuote: resolved.pumpQuote?.accounts, taxBps, shares });
 
   const [{ blockhash, lastValidBlockHeight }, table] = await Promise.all([connection().getLatestBlockhash(), lookupTable()]);
   const steps: { label: string; tx: VersionedTransaction }[] = [];
@@ -131,7 +155,7 @@ export async function prepareLaunch(input: LaunchInput) {
       [mint.toBase58(), id, name, symbol, description, `/i/${id}`, JSON.stringify(links), uri, input.wallet, pair.mint, pair.symbol, pair.decimals, pair.program, taxBps, JSON.stringify(input.allocation), JSON.stringify(shares)]);
   });
   return {
-    id, mint: mint.toBase58(), shares, lastValidBlockHeight, oneStep: Boolean(both),
+    id, mint: mint.toBase58(), shares, lastValidBlockHeight, oneStep: Boolean(both), vanity: Boolean(ready),
     steps: steps.map((s) => ({ label: s.label, tx: Buffer.from(s.tx.serialize()).toString("base64") })),
   };
 }
@@ -163,9 +187,12 @@ export async function submitStep(id: string, index: number, signed: string, last
   try { t = VersionedTransaction.deserialize(Buffer.from(signed, "base64")); } catch { throw new Problem("The wallet returned something we could not read."); }
   if (t.message.staticAccountKeys[0].toBase58() !== c.creator) throw new Problem("Sign with the wallet you started with.");
   if (!t.message.staticAccountKeys.some((k) => k.toBase58() === c.mint) && index === 0) throw new Problem("That is not this launch.");
-  const mintKp = mintKey(id);
   const signers = t.message.staticAccountKeys.slice(0, t.message.header.numRequiredSignatures).map((k) => k.toBase58());
-  if (signers.includes(c.mint)) t.sign([mintKp]);
+  if (signers.includes(c.mint)) {
+    const m = await mintSigner(c.mint);
+    if (m) t.addSignature(m.publicKey, m.sign(t.message.serialize()));
+    else t.sign([mintKey(id)]);
+  }
   const sig = sigOf(t);
   let result;
   try { result = await push(t.serialize(), sig, lastHeight); } catch (e) { throw new Problem(explain(e)); }
@@ -211,3 +238,18 @@ export function explain(e: any): string {
   return m ? `Pump.fun refused it: ${m[1]}` : `Solana refused it: ${String(e?.message ?? e).split("\n")[0].slice(0, 200)}`;
 }
 export { keeper, big, TOKEN_2022_PROGRAM_ID };
+
+/** Clears launches that were never signed, and puts their addresses back on the shelf. */
+export async function clearDrafts() {
+  for (const c of await q("select mint, launch_id from coins where status='draft' and not sample and created_at < now() - interval '1 hour'")) {
+    if ((await settleLaunch(c.mint)) !== "draft") continue;
+    await dbTx(async (d) => {
+      await d("delete from coins where mint=$1 and status='draft'", [c.mint]);
+      await d("delete from media where id=$1", [c.launch_id]);
+      await d("delete from meta where id=$1", [c.launch_id]);
+      await d("update mints set used_by=null, used_at=null where address=$1 and used_by=$2", [c.mint, c.launch_id]);
+    });
+  }
+  await q("update mints set used_by=null, used_at=null where used_by is not null and used_at < now() - interval '1 hour' and not exists(select 1 from coins where coins.mint=mints.address)");
+}
+export { stock };

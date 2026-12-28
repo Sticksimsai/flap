@@ -135,15 +135,17 @@ export function Launch({ status }: { status: any }) {
             <div><dt>Pair</dt><dd>{p?.symbol ?? "–"}</dd></div>
             <div><dt>Tax</dt><dd>{p?.kind === "custom" ? `${tax || 0}%` : "Pump.fun rate"}</dd></div>
             {CUTS.filter((c) => shares[c.key] > 0).map((c) => <div key={c.key}><dt>{c.key === "vault" ? `${t.name} vault` : c.name}</dt><dd>{pct(shares[c.key])}</dd></div>)}
+            {status?.ready && <div><dt>Address</dt><dd>{status.vanity > 0 ? "ends fLappy" : "Ordinary"}</dd></div>}
             {status?.platformBps > 0 && <div><dt>Flappy's cut of the tax</dt><dd>{pct(status.platformBps)}</dd></div>}
             {Number(f.buy) > 0 && <div><dt>First buy</dt><dd>{f.buy} {p?.symbol}</dd></div>}
           </dl>
+          {status?.ready && !status.vanity && <p className="fine">No address ending in fLappy is ready right now. Launch with an ordinary one, or come back in a few minutes.</p>}
           {status?.platformBps > 0 && <p className="fine">The split above applies to what is left after Flappy's cut.</p>}
           {(shares.burn > 0 || shares.holders > 0 || shares.liquidity > 0 || (shares.vault > 0 && tpl !== "split")) && <p className="fine">Flappy's server runs these routes from wallets it controls. <Link to="/docs#trust">What that means</Link></p>}
           {steps && <ol className="steps">{steps.map((s) => <li key={s.label} className={s.state}>{s.label}<span>{{ wait: "Waiting", now: "Sending", done: "Done", failed: "Failed" }[s.state]}</span></li>)}</ol>}
           {error && <p className="err" role="alert">{error}</p>}
           {landed ? <>{!allDone && !busy && <p className="fine">Your coin exists. If its tax isn't locked yet, you can finish that on its page.</p>}<Link className="btn big" to={`/coin/${mint}`}>Open your coin</Link></>
-            : <button className="btn big" disabled={busy || (status && !status.ready)}>{status && !status.ready ? "Not connected to Solana" : busy ? "Launching" : account ? "Launch" : "Connect wallet"}</button>}
+            : <button className="btn big" disabled={busy || (status && !status.ready)}>{status && !status.ready ? "Launches aren't open yet" : busy ? "Launching" : account ? "Launch" : "Connect wallet"}</button>}
         </div>
       </aside>
     </form>

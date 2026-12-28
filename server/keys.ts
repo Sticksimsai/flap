@@ -5,8 +5,8 @@ import type { RouteKind } from "../shared/routes.js";
 
 /** Wallets are derived, never stored, so the database holds no keys. */
 function derive(label: string): Keypair {
-  if (!/^[0-9a-f]{64}$/i.test(config.masterSeed)) throw new Error("MASTER_SEED is not set");
-  const seed = hkdfSync("sha256", Buffer.from(config.masterSeed, "hex"), "flappy/v1", label, 32);
+  if (config.masterSeed.length < 32) throw new Error("MASTER_SEED is not set");
+  const seed = hkdfSync("sha256", config.masterSeed, "flappy/v1", label, 32);
   return Keypair.fromSeed(new Uint8Array(seed));
 }
 export const keeper = () => derive("keeper");

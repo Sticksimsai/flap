@@ -1,0 +1,10 @@
+Flappy adapts ideas and names from Flap's public vault files
+(https://github.com/nzenov/FlapVaultExample), whose sources are marked
+"SPDX-License-Identifier: MIT" and credited to "The Flap Team":
+
+  - VaultFactoryBaseV2 / IVaultSchemasV1: vaults that describe their own form
+  - FreeCoin: the claim, cooldown and per-claim limit behind the Giveaway vault
+  - IVaultPortal: the four-way tax split
+
+No Solidity from Flap is included or deployed, apart from a short excerpt quoted
+in the docs. Flap did not make, review or endorse this project.

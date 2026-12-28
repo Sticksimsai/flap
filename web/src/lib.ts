@@ -23,6 +23,8 @@ export function useApi<T = any>(path: string | null, every = 0) {
   return { data, error, reload: () => again((x) => x + 1) };
 }
 export const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+/** Splits an address so a "flappy" ending can be shown in full. */
+export const ending = (a: string) => (/flappy$/i.test(a) ? [`${a.slice(0, 4)}…`, a.slice(-6)] : [short(a), ""]);
 export const compact = (n: number) => n >= 1000 ? new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(n) : n >= 1 ? n.toFixed(2).replace(/\.00$/, "") : n === 0 ? "0" : Number(n.toPrecision(3)).toString().includes("e") ? "<0.000001" : String(Number(n.toPrecision(3)));
 export const units = (raw: string | number, decimals: number) => compact(Number(raw) / 10 ** decimals);
 export const pct = (bps: number) => `${Number((bps / 100).toFixed(2))}%`;

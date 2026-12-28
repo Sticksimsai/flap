@@ -4,19 +4,24 @@ services:
     runtime: node
     region: frankfurt
     plan: starter # the keeper has to stay awake, so not the free plan
+    repo: https://github.com/Sticksimsai/flap
+    branch: main
     buildCommand: npm ci && npm run build
     startCommand: npm start
     healthCheckPath: /health
     envVars:
-      - { key: NODE_VERSION, value: "22" }
-      - { key: DATABASE_URL, fromDatabase: { name: flappy-db, property: connectionString } }
-      - { key: RPC_URL, sync: false }
-      - { key: MASTER_SEED, sync: false }
-      - { key: LOOKUP_TABLE, sync: false }
-      - { key: SITE_URL, sync: false }
-      - { key: PLATFORM_WALLET, sync: false }
-      - { key: PLATFORM_BPS, value: "0" }
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: flappy-db
+          property: connectionString
+      # Made by Render, so it never passes through a chat or a laptop. Copy it from the dashboard and keep it offline.
+      - key: MASTER_SEED
+        generateValue: true
+      # RPC_URL is added by hand in the dashboard.
 databases:
   - name: flappy-db
     plan: basic-256mb
     region: frankfurt
+    ipAllowList: []

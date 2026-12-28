@@ -203,4 +203,19 @@ const SCENES: Record<string, (put: Put, c: number, r: number, f: number) => void
     if (p > 124) { const t = Math.min(16, (p - 124) * 0.8), cx = c / 2 + 22; put(cx - 3, y + 8 - t, 4, 6, 4); put(cx - 2, y + 7 - t, 4, 4, 6); put(cx - 1, y + 8 - t, 5, 2, 4); }
   },
 };
+/** The docs picture: one line of work splits in two, and the pig runs down the new branch. */
+export const ForkScene = () => <Pixels className="forkpix" cell={4} label="Flap's design carries on along one line while a second line branches off to Flappy" scene={(put, c, r, f) => {
+  const x = Math.floor(c * 0.3), top = Math.floor(r * 0.28), low = Math.floor(r * 0.72), end = c - 26;
+  put(0, top, 2, c, 2); put(x, top, 3, 2, low - top + 2); put(x, low, 3, end - x, 2);
+  for (const n of [0.08, 0.2]) { put(c * n - 2, top - 2, 3, 6, 6); put(c * n, top, 0, 2, 2); }
+  put(x - 2, top - 2, 4, 6, 6); put(x, top, 0, 2, 2);
+  const drop = low - top, run = x + drop + end - x;
+  for (let i = 0; i < 9; i++) {
+    const t = (f * 1.3 + (i * run) / 9) % run;
+    if (t < x) put(t, top, 4, 3, 2); else if (t < x + drop) put(x, top + t - x, 4, 2, 3); else put(x + t - x - drop, low, 5, 3, 2);
+    const u = (f * 0.7 + (i * (c - x)) / 5) % (c - x); if (i < 5) put(x + u, top, 3, 3, 2);
+  }
+  const bob = f % 12 < 6 ? 0 : 1;
+  MARK.forEach((row, y) => [...row].forEach((k, q) => k !== "." && put(end + 2 + q, low - 7 + y + bob, k === "#" ? 3 : Number(k))));
+}} />;
 export const VaultScene = ({ id }: { id: string }) => <Pixels className="vaultpix" cell={4} scene={SCENES[id] ?? SCENES.split} />;

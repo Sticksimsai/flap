@@ -11,6 +11,7 @@ import * as amm from "@pump-fun/pump-swap-sdk";
 import BN from "bn.js";
 import bs58 from "bs58";
 import { config } from "./config.js";
+import { q } from "./db.js";
 
 export const COIN_DECIMALS = 6;
 /** Smallest balance a plain wallet can keep. Transfers that leave less are rejected by Solana. */
@@ -32,6 +33,7 @@ export type Coin = {
 };
 
 const memo = new Map<string, { at: number; v: Promise<any> }>();
+export const forget = (key: string) => void memo.delete(key);
 /** Shares one in-flight call between callers and keeps the answer for `ms`. */
 export function cached<T>(key: string, ms: number, fn: () => Promise<T>): Promise<T> {
   const hit = memo.get(key);
@@ -47,8 +49,8 @@ export const feeConfig = () => cached("feeConfig", 60_000, () => sdk().fetchFeeC
 
 export const lookupTable = () =>
   cached("lut", 600_000, async (): Promise<AddressLookupTableAccount | null> => {
-    if (!config.lookupTable) return null;
-    return (await connection().getAddressLookupTable(pk(config.lookupTable))).value;
+    const at = config.lookupTable || (await q("select v from settings where k='lookup_table'"))[0]?.v;
+    return at ? (await connection().getAddressLookupTable(pk(at))).value : null;
   });
 
 export type Built = { tx: VersionedTransaction; lastValidBlockHeight: number };

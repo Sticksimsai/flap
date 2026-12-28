@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { CandlestickSeries, ColorType, createChart, type IChartApi, type ISeriesApi } from "lightweight-charts";
-import { CUTS, ago, api, compact, left, mcap, pct, price, short, units, useApi, type Cut } from "./lib";
+import { CUTS, ago, api, compact, ending, left, mcap, pct, price, short, units, useApi, type Cut } from "./lib";
 import { Slip } from "./slip";
 import { RouteScene, VaultScene } from "./pixels";
 import { useHits } from "./card";
@@ -97,7 +97,7 @@ function VaultPanel({ c, ready, reload }: { c: any; ready: boolean; reload: () =
 }
 
 export function Coin({ status }: { status: any }) {
-  const { mint } = useParams(), { account } = useWallet(), ready = Boolean(status?.ready);
+  const { mint } = useParams(), { account } = useWallet(), ready = Boolean(status?.trading);
   const { data: c, error, reload } = useApi<any>(`/coins/${mint}`, 15_000);
   const { data: mine } = useApi<any>(account && c?.alloc.holdersBps ? `/coins/${mint}/wallet/${account.address}` : null, 30_000);
   const [copied, setCopied] = useState(false), [lock, setLock] = useState(""), hits = useHits();
@@ -131,7 +131,7 @@ export function Coin({ status }: { status: any }) {
       <section className="coinhead frame">
         <img src={c.image} alt="" width="84" height="84" />
         <div><h1>${c.symbol}</h1><p>{c.name}{c.links?.x && <> · <a href={c.links.x} target="_blank" rel="noreferrer nofollow">X</a></>}{c.links?.telegram && <> · <a href={c.links.telegram} target="_blank" rel="noreferrer nofollow">Telegram</a></>}{c.links?.website && <> · <a href={c.links.website} target="_blank" rel="noreferrer nofollow">Website</a></>}</p>
-          <button className="ca mono" onClick={() => navigator.clipboard.writeText(c.mint).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? "Copied" : short(c.mint)}</button></div>
+          <button className="ca mono" onClick={() => navigator.clipboard.writeText(c.mint).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? "Copied" : <>{ending(c.mint)[0]}<b>{ending(c.mint)[1]}</b></>}</button></div>
         <dl className="stats"><div><dt>Market cap</dt><dd>{mcap(c)}</dd></div><div><dt>Price, {c.quote_symbol}</dt><dd>{price(c.price)}</dd></div><div><dt>Tax</dt><dd>{c.tax_bps ? pct(c.tax_bps) : "Pump.fun rate"}</dd></div><div><dt>{c.graduated ? "Status" : "To graduation"}</dt><dd>{c.graduated ? "Graduated" : `${Math.round((c.progress ?? 0) * 100)}%`}</dd></div></dl>
       </section>
       <div className="cols">

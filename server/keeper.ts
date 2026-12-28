@@ -12,7 +12,8 @@ import { config } from "./config.js";
 import { q, tx, takeKeeperLock } from "./db.js";
 import { keeper, vaultKey } from "./keys.js";
 import { pickWinner, shareOut } from "./payouts.js";
-import { settleLaunch } from "./launch.js";
+import { clearDrafts, settleLaunch } from "./launch.js";
+import { ensureTable } from "./setup.js";
 import {
   COIN_DECIMALS, TOKEN_2022_PROGRAM_ID, WALLET_RENT, ammSdk, amm, big, bn, build, coinAta, connection, dex, holders, isSol, market, outcome,
   payIx, pendingTax, pk, pump, push, quoteAta, sdk, sigOf, tokenBalance, trade, type Coin,
@@ -324,7 +325,9 @@ export async function tick() {
   await reconcile();
   for (const c of await q("select mint from coins where status in ('draft','unlocked') and not sample and created_at > now() - interval '2 days'"))
     await settleLaunch(c.mint).catch((e) => log("settle", c.mint, e.message));
-  await q("delete from media where id in (select launch_id from coins where status='draft' and created_at < now() - interval '2 days')");
+  await clearDrafts();
+  await ensureTable().catch((e) => log("lookup table", e.message));
+
   const coins = (await q("select * from coins where status='live' and not sample order by launched_at desc")) as Coin[];
   if (!coins.length) return;
   await refresh(coins);
