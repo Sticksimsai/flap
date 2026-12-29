@@ -15,6 +15,7 @@ import { Home } from "./home";
 import { Launch } from "./launch";
 import { Coin } from "./coin";
 import { Docs, Templates } from "./docs";
+import { Footer } from "./footer";
 import { Setup } from "./setup";
 
 let openWallets: () => void = () => {};
@@ -48,7 +49,7 @@ function WalletButton() {
 
 function Shell() {
   const { data: status } = useApi("/status"), at = useLocation(), beat = useBeat(), small = innerWidth <= 640;
-  useEffect(() => { scrollTo(0, 0); }, [at.pathname]);
+  useEffect(() => { if (!at.hash) scrollTo(0, 0); }, [at.pathname]);
   return (
     <>
       <header>
@@ -66,7 +67,7 @@ function Shell() {
           <Route path="*" element={<section className="empty"><h1>Page not found</h1><Link to="/" className="btn">See all coins</Link></section>} />
         </Routes>
       </main>
-      <footer><p>Flappy is a Solana fork of <a href="https://flap.sh" target="_blank" rel="noreferrer">Flap</a>'s tax and vault design, built on Pump.fun. <Link to="/docs#fork">What we forked</Link></p><p>It is not run by or affiliated with Flap, Pump.fun or the Flappy Bird game.</p></footer>
+      <Footer status={status} beat={beat} />
     </>
   );
 }

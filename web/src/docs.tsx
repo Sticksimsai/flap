@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { TEMPLATES } from "../../shared/routes";
-import { pct } from "./lib";
-import { ForkScene, VaultScene } from "./pixels";
+import { TEMPLATES, lowestTax } from "../../shared/routes";
+import { CUTS, pct, type Cut } from "./lib";
+import { ForkScene, RouteScene, VaultScene } from "./pixels";
+import { Slip, flip, type Shares } from "./slip";
 
 export function Templates() {
   return (
@@ -26,42 +27,161 @@ const FORK = [
   ["Who holds vault money", "A smart contract", "Wallets run by Flappy's server", "Weaker"],
   ["Adding vaults", "Anyone can publish one", "Added by us in the repo for now", "Not yet"],
 ];
-export function Docs({ status }: { status: any }) {
-  const { hash } = useLocation();
-  useEffect(() => { if (hash) document.querySelector(hash)?.scrollIntoView(); }, [hash]);
+const MENU: [string, [string, string][]][] = [
+  ["Basics", [["how", "How it works"], ["numbers", "Try the numbers"], ["launching", "Launching"]]],
+  ["The tax", [["fee", "Rates and fees"], ["routes", "The five routes"], ["vaults", "Vaults"], ["timing", "When it pays"]]],
+  ["Trust", [["trust", "Who holds the money"], ["draw", "Check a draw"], ["address", "Coin addresses"], ["risk", "Risk"]]],
+  ["Origins", [["fork", "Forked from Flap"]]],
+];
+const IDS = MENU.flatMap(([, items]) => items.map(([id]) => id));
+/** The menu beside the page. It marks whichever section is being read. */
+function Menu() {
+  const [now, setNow] = useState("how");
+  useEffect(() => {
+    let raf = 0;
+    const look = () => {
+      raf = 0;
+      const end = innerHeight + scrollY >= (document.querySelector(".doc")?.getBoundingClientRect().bottom ?? 0) + scrollY;
+      const seen = IDS.filter((id) => (document.getElementById(id)?.getBoundingClientRect().top ?? 1e9) < 190);
+      setNow(end ? IDS[IDS.length - 1] : seen[seen.length - 1] ?? IDS[0]);
+    };
+    const on = () => { raf ||= requestAnimationFrame(look); };
+    look(); addEventListener("scroll", on, { passive: true }); addEventListener("resize", on);
+    return () => { removeEventListener("scroll", on); removeEventListener("resize", on); cancelAnimationFrame(raf); };
+  }, []);
   return (
-    <section className="prose">
-      <h1>How Flappy works</h1>
-      <p>Pump.fun charges a creator fee on every trade. Normally one wallet keeps it. On Flappy the coin's creator splits it between up to five uses, and we call that fee the coin's tax.</p>
-      <p>The tax and vault design is forked from <a href="https://flap.sh" target="_blank" rel="noreferrer">Flap</a>. <a href="#fork">See what came from where.</a></p>
-      <h2>Launching</h2>
-      <p>Your coin is a normal Pump.fun coin. It trades on Pump.fun's curve, moves to PumpSwap when it graduates, and shows up in other apps like any other. Your wallet signs the launch, and you are the creator on record.</p>
-      <p>At launch, the split is written into Pump.fun's own fee sharing settings. Pump.fun allows that to be set once, so the split can't be changed afterwards by you or by us.</p>
-      <h2>Tax rates</h2>
-      <p>On SOL and USDC pairs, Pump.fun sets the rate and lowers it as market cap grows. On other pairs you choose the rate{status?.tax?.max ? `, up to ${pct(status.tax.max)}` : ""}. Buys and sells are charged the same.</p>
-      {(status?.platformBps > 0 || status?.platformSolBps > 0) && <><h2 id="fee">Flappy's fee</h2>
-      <p>{status.platformBps > 0 && `On pairs where you choose the tax, Flappy takes ${pct(status.platformBps)} of every trade. `}{status.platformSolBps > 0 ? `On SOL and USDC pairs, Flappy takes ${pct(status.platformSolBps)} of the tax.` : "On SOL and USDC pairs, Flappy takes nothing."} It comes out of the coin's tax, so traders don't pay extra, and your split applies to what is left. It is locked at launch like the rest.</p></>}
-      <h2>The five routes</h2>
-      <dl className="long">
-        <div><dt>Creator</dt><dd>Pump.fun pays the wallet you name.</dd></div>
-        <div><dt>Burn</dt><dd>Flappy buys the coin with this share and burns what it bought. Buys are kept under 1% of the pool each time.</dd></div>
-        <div><dt>Holders</dt><dd>Split by how much each wallet holds, and paid in the pair token. If the coin is paired with a tokenized stock, holders are paid in that stock.</dd></div>
-        <div><dt>Liquidity</dt><dd>Held until the coin graduates, because the curve can't take outside liquidity. After that it is added to the PumpSwap pool and the pool shares are burned.</dd></div>
-        <div><dt>Vault</dt><dd>Follows a template. See <Link to="/vaults">Vaults</Link>.</dd></div>
+    <details className="menu" open={innerWidth > 1020}>
+      <summary>On this page</summary>
+      <nav aria-label="On this page">{MENU.map(([group, items]) => <div key={group}><b>{group}</b>{items.map(([id, name]) => <Link key={id} to={`#${id}`} aria-current={now === id ? "location" : undefined}>{name}</Link>)}</div>)}</nav>
+    </details>
+  );
+}
+
+const cash = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+const GETS: Record<Cut, string> = { wallet: "to the creator", burn: "buys coins and burns them", holders: "shared between holders", liquidity: "saved for the pool", vault: "into the vault" };
+/** Follows one trade through the tax, with the same sums the server uses. */
+function Numbers({ status }: { status: any }) {
+  const fee = status?.platformBps ?? 0, max = status?.tax?.max ?? 1000, min = Math.max(100, lowestTax({ tradeBps: fee, setRateShareBps: 0 }));
+  const [size, setSize] = useState(1000), [tax, setTax] = useState(500);
+  const [shares, setShares] = useState<Shares>({ wallet: 2000, burn: 3000, holders: 3000, liquidity: 2000, vault: 0 });
+  const all = (size * tax) / 10_000, ours = (size * fee) / 10_000, rest = all - ours;
+  return (
+    <div className="sum frame">
+      <div className="sumtop">
+        <div><span className="lab">Someone trades</span><div className="tabs" role="group" aria-label="Trade size">{[100, 1000, 10_000].map((n) => <button key={n} type="button" aria-pressed={size === n} onClick={() => setSize(n)}>${n.toLocaleString("en-US")}</button>)}</div></div>
+        <label>Tax rate, {pct(tax)}<input type="range" min={min} max={max} step={10} value={tax} onChange={(e) => setTax(Number(e.target.value))} /></label>
+      </div>
+      <Slip shares={shares} onChange={setShares} />
+      <div className="picks" role="group" aria-label="Routes">{CUTS.map((c) => <button type="button" key={c.key} className="pick" aria-pressed={shares[c.key] > 0} onClick={() => setShares(flip(shares, c.key))}><i className={`sw r-${c.key}`} />{c.name}</button>)}</div>
+      <dl className="tally" aria-live="polite">
+        <div className="big"><dt>Tax on this trade</dt><dd>{cash(all)}</dd></div>
+        {CUTS.filter((c) => shares[c.key] > 0).map((c) => <div key={c.key}><dt><i className={`sw r-${c.key}`} />{c.name}<small>{GETS[c.key]}</small></dt><dd>{cash((rest * shares[c.key]) / 10_000)}</dd></div>)}
+        {fee > 0 && <div><dt><i className="sw r-none" />Flappy<small>{pct(fee)} of the trade</small></dt><dd>{cash(ours)}</dd></div>}
       </dl>
-      <h2 id="trust">What you are trusting</h2>
-      <p>The split is enforced by Pump.fun. What happens next depends on the route.</p>
-      <p>Creator shares and Split vaults go straight from Pump.fun to the wallets listed. Flappy never holds them.</p>
-      <p>Burn, holder, liquidity and other vault shares go to a wallet made for that coin and that route. Flappy's server holds the keys to those wallets and does the work. No smart contract forces it to, so you are relying on Flappy to follow the rules shown on the coin's page. Every step has a receipt that links to its transaction.</p>
-      <h2>Timing</h2>
-      <p>Flappy checks each coin about once a minute and acts when there is enough to be worth the network fee. On SOL pairs that is around 0.01 SOL. Fees come out of the vault, and token pairs are covered by Flappy.</p>
-      <h2>Checking a draw</h2>
-      <p>Before each draw, Flappy saves the list of entrants and names a Solana block that doesn't exist yet. When it does, its hash picks the winner. The <a href="https://solscan.io" target="_blank" rel="noreferrer">block</a> and the list are both public, so you can run the same sum and get the same wallet.</p>
-      <h2>Coin addresses</h2>
-      <p>Coins launched here get an address ending in <b className="mono">fLappy</b>, in some mix of capitals. Solana addresses can't contain a lowercase L, so that letter is always a capital. The endings are found ahead of time, and if none are ready your coin gets an ordinary address.</p>
-      <p>An ending is not proof that a coin was launched here, because anyone can search for one. Check that the coin has a page on this site.</p>
-      <h2 id="fork">Forked from Flap</h2>
-      <p>Flap is a launchpad for tax tokens on BNB Chain and other EVM chains. Its idea is that a coin's tax should do a job, and that anyone can add a new job as a vault. Flappy brings that idea to Solana.</p>
+      <p className="fine">For a pair where the creator picks the tax. Pump.fun's own fees are charged on top.</p>
+    </div>
+  );
+}
+
+const ROUTES: [Cut, string, string][] = [
+  ["wallet", "Pump.fun pays the wallet you name.", "Goes straight from Pump.fun. Flappy never holds it."],
+  ["burn", "Buys the coin, then burns what it bought.", "Each buy is kept to 1% of the pool or less, so it doesn't shove the price around."],
+  ["holders", "Pays everyone who holds enough of the coin.", "Bigger holders get more. You're paid in the pair token. On token pairs, a wallet is paid once it has an account for that token."],
+  ["liquidity", "Makes the coin's trading pool deeper for good.", "Waits until the coin graduates, because Pump.fun's curve takes no outside liquidity. Then it's added to the PumpSwap pool and the pool shares are burned."],
+  ["vault", "Follows a rule you pick from the templates.", "Split it, give it away, raffle it or lock it until a date."],
+];
+export function Docs({ status }: { status: any }) {
+  const { hash, key } = useLocation();
+  useEffect(() => { if (hash) document.getElementById(hash.slice(1))?.scrollIntoView(); }, [hash, key]);
+  const fee = status?.platformBps ?? 0, solFee = status?.platformSolBps ?? 0, max = status?.tax?.max ?? 1000;
+  const low = Math.max(10, lowestTax({ tradeBps: fee, setRateShareBps: 0 }));
+  return (
+    <div className="docs">
+      <Menu />
+      <article className="prose doc">
+        <section id="how">
+          <h1>How Flappy works</h1>
+          <p>Every trade on Pump.fun pays a small creator fee, and normally one wallet keeps it. On Flappy, the fee gets a job. It can burn the coin, pay holders, deepen the pool or fill a vault. We call it the coin's tax.</p>
+          <p>The creator picks the split at launch. Pump.fun then locks it, so nobody can change it later, including us.</p>
+        </section>
+        <section id="numbers">
+          <h2>Try the numbers</h2>
+          <p>Change the trade, the tax and the split to see where the money ends up.</p>
+          <Numbers status={status} />
+        </section>
+        <section id="launching">
+          <h2>Launching</h2>
+          <ol className="path">
+            <li><b>Pick a pair</b><span>It's the token people buy your coin with. The tax is collected and paid out in it.</span></li>
+            <li><b>Split the tax</b><span>Use one route or all five. Check it twice, because it can only be set once.</span></li>
+            <li><b>Sign</b><span>Your wallet creates the coin and locks the split. You are the creator on record.</span></li>
+          </ol>
+          <p>The result is a normal Pump.fun coin. It trades on Pump.fun's curve, moves to PumpSwap when it graduates and shows up in other apps like any other.</p>
+          <p>If your wallet has to sign the lock separately and that step fails, the coin still exists but its tax goes to you alone. The coin's page shows a warning and a button to finish.</p>
+          <Link to="/launch" className="btn">Launch a coin</Link>
+        </section>
+        <section id="fee">
+          <h2>Rates and fees</h2>
+          <p>Buys and sells are taxed the same. Who sets the rate depends on the pair.</p>
+          <table className="versus">
+            <thead><tr><th>Pair</th><th>Tax rate</th><th>Flappy's fee</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">SOL or USDC</th><td data-l="Tax rate">Set by Pump.fun. It changes with market cap.</td><td data-l="Flappy's fee">{solFee > 0 ? `${pct(solFee)} of the tax` : "None"}</td></tr>
+              <tr><th scope="row">Anything else</th><td data-l="Tax rate">Set by the creator, from {pct(low)} to {pct(max)}</td><td data-l="Flappy's fee">{fee > 0 ? `${pct(fee)} of every trade` : "None"}</td></tr>
+            </tbody>
+          </table>
+          {(fee > 0 || solFee > 0) && <p>Our fee comes out of the tax, so traders don't pay extra for it. The creator's split applies to what is left. It's locked at launch like everything else.</p>}
+        </section>
+        <section id="routes">
+          <h2>The five routes</h2>
+          <ul className="ways">{ROUTES.map(([k, what, how]) => <li key={k} className="frame"><RouteScene k={k} /><div><h3>{CUTS.find((c) => c.key === k)!.name}</h3><p>{what}</p><p>{how}</p></div></li>)}</ul>
+        </section>
+        <section id="vaults">
+          <h2>Vaults</h2>
+          <p>A vault is a rule for one part of the tax. You pick a template and fill in its numbers.</p>
+          <dl className="long">{TEMPLATES.map((t) => <div key={t.id}><dt>{t.name}</dt><dd>{t.summary}</dd></div>)}</dl>
+          <p><Link to="/vaults">See every template and its settings</Link></p>
+        </section>
+        <section id="timing">
+          <h2>When it pays</h2>
+          <p>Flappy checks each coin about once a minute. It acts when there is enough to be worth the network fee, which is around 0.01 SOL on SOL pairs. Smaller amounts wait and add up.</p>
+          <p>On SOL pairs, network fees come out of the vault. On token pairs, Flappy covers them.</p>
+        </section>
+        <section id="trust">
+          <h2>Who holds the money</h2>
+          <p>Pump.fun enforces the split. What happens to each share after that depends on where it goes.</p>
+          <table className="versus">
+            <thead><tr><th>Share</th><th>Held by</th><th>What you rely on</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Creator, Split vault</th><td data-l="Held by">Nobody. Pump.fun pays the wallets directly.</td><td data-l="You rely on">Pump.fun</td></tr>
+              <tr><th scope="row">Burn, holders, liquidity, other vaults</th><td data-l="Held by">A wallet made for that coin and route</td><td data-l="You rely on">Flappy's server, which has the keys</td></tr>
+              <tr><th scope="row">Your own wallet</th><td data-l="Held by">You. Flappy never sees your keys.</td><td data-l="You rely on">Yourself</td></tr>
+            </tbody>
+          </table>
+          <p className="callout"><b>No smart contract forces the second row.</b> You are trusting Flappy to follow the rules shown on the coin's page. Every step leaves a receipt there that links to its transaction, so you can check that it did.</p>
+        </section>
+        <section id="draw">
+          <h2>Check a draw</h2>
+          <p>Before each draw, Flappy saves the list of entrants and names a Solana block that doesn't exist yet. That block's hash picks the winner. You can repeat the sum yourself.</p>
+          <ol className="path">
+            <li><b>Get the list</b><span>Open <code>/api/coins/COIN/draws</code> on this site, with the coin's address in place of COIN. It shows each draw's block number, called the slot, and every entrant's balance. Look up that block's hash on a Solana explorer.</span></li>
+            <li><b>Hash the block</b><span>Take SHA-256 of <code>blockhash:COIN</code>. Read the result as one big hexadecimal number, divide it by the total of all balances and keep the remainder.</span></li>
+            <li><b>Walk the list</b><span>Sort entrants by address: digits, then capitals, then lowercase. Go down the list, subtracting each balance from the remainder. The first wallet whose balance is bigger than what's left won.</span></li>
+          </ol>
+          <p>If Solana skipped the named block, the next one that exists is used. The receipt says which.</p>
+        </section>
+        <section id="address">
+          <h2>Coin addresses</h2>
+          <p>Coins launched here get an address ending in <b className="mono">fLappy</b>, in some mix of capitals. Solana addresses can't contain a lowercase L, so that letter is always a capital. If none are ready, your coin gets an ordinary address.</p>
+          <p className="callout"><b>The ending isn't proof.</b> Anyone can search for an address like it. To be sure a coin was launched here, check that it has a page on this site.</p>
+        </section>
+        <section id="risk">
+          <h2>Risk</h2>
+          <p>Most new coins lose most of their value. A tax makes every buy and sell cost more, and burns or payouts don't make a coin worth holding on their own.</p>
+        </section>
+        <section id="fork">
+          <h2>Forked from Flap</h2>
+          <p><a href="https://flap.sh" target="_blank" rel="noreferrer">Flap</a> is a launchpad for tax tokens on BNB Chain and other EVM chains. Its idea is that a coin's tax should do a job, and that anyone can add a new job as a vault. Flappy brings that idea to Solana.</p>
       <ForkScene />
       <p>It is a fork of the design, not a copy of the contracts. Flap runs on Solidity, which Solana can't run, and its public code covers the vault interfaces and one example vault. We worked from those files, which are marked MIT and credited to the Flap Team, and wrote everything here for Solana.</p>
       <div className="scroll"><table className="versus">
@@ -90,8 +210,8 @@ schema.fields[1] = FieldDescriptor(
 ]`}</pre></figure>
       </div>
       <p>Read the originals in <a href="https://github.com/nzenov/FlapVaultExample" target="_blank" rel="noreferrer">Flap's vault example</a> and <a href="https://docs.flap.sh/flap/" target="_blank" rel="noreferrer">Flap's docs</a>. Our code is in <a href="https://github.com/Sticksimsai/flap" target="_blank" rel="noreferrer">the Flappy repo</a>. Flap did not make, review or endorse this site.</p>
-      <h2>Risk</h2>
-      <p>Most new coins lose most of their value. A tax makes every buy and sell cost more, and burns or payouts don't make a coin worth holding on their own.</p>
-    </section>
+        </section>
+      </article>
+    </div>
   );
 }

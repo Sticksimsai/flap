@@ -219,3 +219,41 @@ export const ForkScene = () => <Pixels className="forkpix" cell={4} label="Flap'
   MARK.forEach((row, y) => [...row].forEach((k, q) => k !== "." && put(end + 2 + q, low - 7 + y + bob, k === "#" ? 3 : Number(k))));
 }} />;
 export const VaultScene = ({ id }: { id: string }) => <Pixels className="vaultpix" cell={4} scene={SCENES[id] ?? SCENES.split} />;
+
+/* ---------- the footer: a pig banking coins in its own name ---------- */
+type Bank = { x: number; y: number; vy: number; level: number[]; flash: number[]; coins: { x: number; y: number; v: number; k: number }[]; queue: number; flaps: number; beat: number };
+/** Coins fill each letter. A full letter pays out: it flashes, empties and starts again. */
+export function BankScene({ beat, flaps }: { beat: number; flaps: { current: number } }) {
+  const s = useRef<Bank>({ x: -18, y: 4, vy: 0, level: [0.62, 0.3, 0.8, 0.45, 0.7, 0.22], flash: Array(6).fill(0), coins: [], queue: 0, flaps: 0, beat });
+  const wide = typeof innerWidth === "number" ? innerWidth : 1200;
+  return <Pixels className="bankpix" cell={wide > 1000 ? 4 : wide > 640 ? 3 : 2} scene={(put, c, r, f) => {
+    const b = s.current, z = Math.max(2, Math.min(Math.floor((c - 4) / 36), Math.floor((r - 24) / 5))), tall = 5 * z, left = Math.floor((c - 36 * z) / 2), top = r - tall;
+    if (b.beat !== beat) { b.beat = beat; b.queue += 5; }
+    if (b.flaps !== flaps.current) { b.flaps = flaps.current; b.vy = -1.7; b.queue += 4; }
+    const surface = (k: number, x: number) => r - b.level[k] * tall + Math.sin(x * 0.9 + f * 0.16) * 0.9;
+    WORD.forEach((row, j) => [...row].forEach((ch, i) => {
+      if (ch !== "#") return;
+      const k = Math.min(5, Math.floor(i / 6)), x = left + i * z, line = surface(k, i);
+      for (let y = top + j * z; y < top + (j + 1) * z; y++) {
+        const d = y - line;
+        put(x, y, b.flash[k] > 0 ? (b.flash[k] % 6 < 3 ? 5 : 4) : d < 0 ? 2 : d < 1 ? 5 : d < 3 ? 4 : 3, z, 1);
+        if (d >= 3 && b.flash[k] <= 0 && y % 4 === 0) for (let q = (y >> 2) & 1 ? 0 : 2; q < z; q += 4) put(x + q, y, 2);
+      }
+    }));
+    b.x += 1.05; if (b.x > c + 6) b.x = -20;
+    b.vy += 0.09; b.y += b.vy;
+    if (b.y > top - 18) { b.y = top - 18; b.vy = -0.95; }
+    if (b.y < 0) { b.y = 0; b.vy = 0.1; }
+    const at = Math.floor((b.x + 9 - left) / z), over = at >= 0 && at < 36 && WORD[0][at] === "#";
+    if (over && (f % 16 === 0 || (b.queue > 0 && f % 3 === 0))) { if (b.queue > 0) b.queue--; b.coins.push({ x: b.x + 8, y: b.y + 13, v: 0.4, k: Math.min(5, Math.floor(at / 6)) }); }
+    for (const o of b.coins) {
+      o.v += 0.14; o.y += o.v;
+      const line = Math.max(top, surface(o.k, 0));
+      if (o.y >= line - 2) { o.y = 1e4; if (b.flash[o.k] <= 0) b.level[o.k] += 0.035; }
+      else { put(o.x, o.y, 4, 4, 4); put(o.x + 1, o.y + 1, 5, 2, 2); }
+    }
+    b.coins = b.coins.filter((o) => o.y < 1e4);
+    b.level.forEach((v, k) => { if (b.flash[k] > 0) { if (--b.flash[k] === 0) b.level[k] = 0.06; } else if (v >= 1) b.flash[k] = 24; });
+    MARK.forEach((row, j) => [...row].forEach((k, i) => { if (k !== ".") put(b.x + i, b.y + j + (k === "#" && b.vy < 0 ? 1 : 0), k === "#" ? 3 : Number(k)); }));
+  }} />;
+}
