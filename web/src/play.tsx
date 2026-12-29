@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ago } from "./lib";
 import { MARK, SHADE, type Put } from "./pixels";
@@ -29,13 +29,13 @@ function pig(put: Put, x: number, y: number, wing: number, dead: boolean) {
   const w = wing > 0 ? 1 : 0;
   for (const s of [0, 1]) for (let i = 0; i < 6; i++) { const wx = s ? x + 17 + i : x - i, wy = y + 7 + (w ? i * 0.7 : -i * 0.9); put(wx, wy, i % 2 ? 5 : 4, 1, 4 - (i >> 1)); }
 }
-function draw(put: Put, cols: number, g: Game, fx: Fx, phase: Phase, f: number) {
+function draw(put: Put, cols: number, rows: number, g: Game, fx: Fx, phase: Phase, f: number) {
   const sx = fx.shake > 0 ? (f % 4 < 2 ? 1 : -1) : 0, x0 = -g.far + sx;
   for (let i = 0; i < 40; i++) { const x = (((i * 53 - g.far * 0.12) % (cols + 20)) + cols + 20) % (cols + 20); put(x, (i * 37) % 100, i % 5 ? 1 : 2, 1, 1); }
   // A far-off chart drifts past behind everything.
   for (let i = -1; i < cols / 9 + 2; i++) { const n = i + Math.floor((g.far * 0.3) / 9), h = 16 + ((n * 7919) % 23 + 23) % 23; const x = i * 9 - ((g.far * 0.3) % 9); put(x, FLOOR - h, 1, 5, h); put(x + 2, FLOOR - h - 5, 1, 1, 5); }
   if (phase === "ready" && fx.missing) {
-    const z = Math.min(7, Math.floor((cols - 16) / 13)), left = Math.floor((cols - z * 13) / 2), top = 20;
+    const z = Math.min(8, Math.floor((cols - 16) / 13)), left = Math.floor((cols - z * 13) / 2), top = 18;
     FOUR.forEach((row, j) => [...row].forEach((c, i) => { if (c === "#") { put(left + i * z, top + j * z, (i + j + Math.floor(f / 10)) % 9 === 0 ? 4 : 2, z - 1, z - 1); } }));
   }
   g.gates.forEach((p, i) => {
@@ -44,26 +44,28 @@ function draw(put: Put, cols: number, g: Game, fx: Fx, phase: Phase, f: number) 
     candles(put, x, 0, p.top, i + g.seed % 97, true); candles(put, x, p.top + p.gap, FLOOR, i * 3 + g.seed % 89, false);
     if (!p.got) { const c = Math.round(coinX(p) + x0), w = [7, 5, 2, 5][Math.floor(f / 7) % 4]; put(c + (7 - w) / 2, p.coin, 4, w, 7); if (w > 2) put(c + (7 - w) / 2 + 1, p.coin + 1, 5, w - 2, 5); }
   });
-  put(0, FLOOR, 4, cols, 1); put(0, FLOOR + 1, 1, cols, TALL - FLOOR);
+  put(0, FLOOR, 4, cols, 1); put(0, FLOOR + 1, 1, cols, rows - FLOOR);
   for (let x = -((g.far - sx) % 12); x < cols; x += 12) { put(x, FLOOR + 3, 2, 6, 2); put(x + 6, FLOOR + 7, 2, 6, 2); }
+  // On tall screens the ground runs deep, with stones getting rarer on the way down.
+  for (let y = FLOOR + 14, k = 0; y < rows; y += 9, k++) for (let x = -((g.far - sx) % 48) - 48 + (k * 19) % 48; x < cols; x += 48) put(x, y, 2, k % 2 ? 3 : 6, 2);
   for (const b of fx.bits) put(b.x, b.y, b.s, 2, 2);
-  pig(put, PIG_X + sx, Math.round(phase === "ready" ? 62 + (f % 40 < 20 ? 0 : 1) : Math.min(g.y, FLOOR - 13)), phase === "ready" ? f % 24 - 12 : fx.wing, phase === "over");
+  pig(put, PIG_X + sx, Math.round(phase === "ready" ? 58 + (f % 40 < 20 ? 0 : 1) : Math.min(g.y, FLOOR - 13)), phase === "ready" ? f % 24 - 12 : fx.wing, phase === "over");
 }
 
 function Board({ data, mine }: { data: any; mine: { name: string; score: number } | null }) {
   const [when, setWhen] = useState<"today" | "all">("today"), rows: any[] = data?.[when] ?? [];
   return (
-    <aside className="scores frame">
+    <div className="scores">
       <h2>High scores</h2>
       <div className="tabs wide" role="group" aria-label="Period"><button type="button" aria-pressed={when === "today"} onClick={() => setWhen("today")}>Today</button><button type="button" aria-pressed={when === "all"} onClick={() => setWhen("all")}>All time</button></div>
       {rows.length ? <ol>{rows.map((r, i) => <li key={r.name} className={mine?.name === r.name ? "me" : ""}><i>{i + 1}</i><b>{r.name}</b><time>{ago(r.at)}</time><strong>{r.score}</strong></li>)}</ol>
         : <p className="muted">{!data ? "Loading scores" : data.off ? "Scores can't be loaded right now. You can still play." : when === "today" ? "Nobody has scored in the last 24 hours. Easy first place." : "No scores yet. Easy first place."}</p>}
-    </aside>
+    </div>
   );
 }
 
 export function Play({ missing = false }: { missing?: boolean }) {
-  const canvas = useRef<HTMLCanvasElement>(null), g = useRef<Game>(newGame(1)), fx = useRef<Fx>({ bits: [], wing: 0, shake: 0, idle: 0, missing });
+  const page = useRef<HTMLElement>(null), canvas = useRef<HTMLCanvasElement>(null), g = useRef<Game>(newGame(1)), fx = useRef<Fx>({ bits: [], wing: 0, shake: 0, idle: 0, missing });
   const run = useRef<{ id: string; seed: number } | null>(null), used = useRef<{ id: string; seed: number } | null>(null);
   const flaps = useRef<number[]>([]), lastFlap = useRef(0), press = useRef(false), now = useRef<Phase>("ready"), endAt = useRef(0), open = useRef(false);
   const [phase, setPhase] = useState<Phase>("ready"), [score, setScore] = useState(0), [best, setBest] = useState(() => Number(mem.get("pig-best")) || 0);
@@ -100,10 +102,17 @@ export function Play({ missing = false }: { missing?: boolean }) {
 
   useEffect(() => {
     const c = canvas.current!, ctx = c.getContext("2d")!, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let raf = 0, last = 0, owed = 0, f = 0;
-    const size = () => { c.height = TALL; c.width = Math.max(60, Math.round((c.clientWidth / c.clientHeight) * TALL)); };
+    let raf = 0, last = 0, owed = 0, f = 0, rows = TALL;
+    // The course is a fixed height. Narrow screens still get to see far enough ahead, and any spare height becomes ground.
+    const size = () => {
+      const w = page.current!.clientWidth, h = page.current!.clientHeight, d = devicePixelRatio || 1;
+      const cell = Math.max(1, Math.floor(Math.min(h / TALL, w / 110) * d)) / d;
+      c.width = Math.ceil(w / cell); c.height = rows = Math.ceil(h / cell);
+      c.style.width = `${c.width * cell}px`; c.style.height = `${rows * cell}px`;
+      page.current!.style.setProperty("--cell", `${cell}px`);
+    };
     const put: Put = (x, y, s, w = 1, h = 1) => { ctx.fillStyle = SHADE[s]; ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
-    const watch = new ResizeObserver(size); watch.observe(c); size();
+    const watch = new ResizeObserver(size); watch.observe(page.current!); size();
     const burst = (x: number, y: number, n: number) => { for (let i = 0; i < n; i++) fx.current.bits.push({ x, y, vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 2.6, s: i % 3 ? 4 : 5 }); };
     const tick = () => {
       const G = g.current, X = fx.current;
@@ -133,7 +142,7 @@ export function Play({ missing = false }: { missing?: boolean }) {
       while (owed >= each) { owed -= each; tick(); did = true; }
       if (!did) return;
       ctx.clearRect(0, 0, c.width, c.height);
-      draw(put, c.width, g.current, fx.current, now.current, still && now.current === "ready" ? 0 : f);
+      draw(put, c.width, rows, g.current, fx.current, now.current, still && now.current === "ready" ? 0 : f);
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); watch.disconnect(); };
@@ -150,25 +159,34 @@ export function Play({ missing = false }: { missing?: boolean }) {
   };
   const canSave = phase === "over" && score > 0 && used.current && !saved;
   const share = `https://x.com/intent/post?text=${encodeURIComponent(`I got ${score} flying a pig through candles on Flappy. Beat it.`)}&url=${encodeURIComponent("https://flappy.tools/play")}`;
+  const tops: any[] = board?.all ?? [], touch = matchMedia("(pointer: coarse)").matches;
+  const onPress = (e: PointerEvent<HTMLElement>) => {
+    if ((e.target as HTMLElement).closest("a,button,.crash")) return;
+    e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); tap();
+  };
   return (
-    <section className="play">
-      <div className="playhead"><h1>{missing ? "This page flew away" : "Fly the pig"}</h1><p>{missing ? "There's nothing at this address. While you're here, get the pig through the candles." : "Get the pig through the candles and grab the coins."}</p>{missing && <Link to="/" className="btn ghost">See all coins</Link>}</div>
-      <div className="playcols">
-        <div className="stage frame">
-          <canvas ref={canvas} className="pixels" role="img" aria-label="A pig flying between candlesticks" onPointerDown={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); tap(); }} />
-          {phase === "play" && <p className="tallyup" aria-hidden="true">{score}</p>}
-          {phase === "ready" && <div className="cue"><button type="button" className="btn big" onClick={begin}>Play</button><p>Tap, click or press space to flap. A gate is 1 point, and so is a coin.</p></div>}
-          {phase === "over" && <div className="crash frame" role="status">
-            <h2>{saved ? `Number ${saved.rank} of all time` : score > 0 && score >= best ? "Your best yet" : "Crashed"}</h2>
-            <p className="ends"><span><b>{score}</b>Score</span><span><b>{best}</b>Your best</span></p>
-            {canSave ? <form onSubmit={save}><label>Your initials<input value={name} maxLength={3} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="PIG" onChange={(e) => setName(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} /></label><button className="btn" disabled={busy || name.length !== 3}>{busy ? "Saving" : "Save score"}</button></form>
-              : score > 0 && !saved && !error && <p className="fine">Scores can't be saved right now.</p>}
-            {error && <p className="err" role="alert">{error}</p>}
-            <div className="row"><button type="button" className={`btn ${canSave ? "ghost" : ""}`} onClick={begin}>Play again</button>{score > 0 && <a className="btn ghost" href={share} target="_blank" rel="noreferrer">Post on X</a>}</div>
-          </div>}
+    <main className="game" ref={page} onPointerDown={onPress}>
+      <canvas ref={canvas} className="pixels" role="img" aria-label="A pig flying between candlesticks" />
+      <div className="hud">
+        {phase !== "play" && <Link to="/">See all coins</Link>}
+        <p>{tops[0] && <span>Top {tops[0].name} {tops[0].score}</span>}<span>Best {best}</span><b>{score}</b></p>
+      </div>
+      {phase === "ready" && <div className="cue">
+        <h1>{missing ? "This page flew away" : "Fly the pig"}</h1>
+        <button type="button" onClick={begin}>{touch ? "Tap anywhere to fly the pig" : "Press space to fly the pig"}</button>
+        <p>{tops.length ? tops.slice(0, 5).map((r, n) => <span key={r.name}>{n + 1}. {r.name} <b>{r.score}</b></span>) : board && !board.off ? "No scores yet. Easy first place." : " "}</p>
+      </div>}
+      {phase === "over" && <div className="crash frame"><div className="crashin">
+        <div className="result" role="status">
+          <h2>{saved ? `Number ${saved.rank} of all time` : score > 0 && score >= best ? "Your best yet" : "Crashed"}</h2>
+          <p className="ends"><span><b>{score}</b>Score</span><span><b>{best}</b>Your best</span></p>
+          {canSave ? <form onSubmit={save}><label>Your initials<input value={name} maxLength={3} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="PIG" onChange={(e) => setName(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} /></label><button className="btn" disabled={busy || name.length !== 3}>{busy ? "Saving" : "Save score"}</button></form>
+            : score > 0 && !saved && !error && <p className="fine">Scores can't be saved right now.</p>}
+          {error && <p className="err" role="alert">{error}</p>}
+          <div className="row"><button type="button" className={`btn ${canSave ? "ghost" : ""}`} onClick={begin}>Play again</button>{score > 0 && <a className="btn ghost" href={share} target="_blank" rel="noreferrer">Post on X</a>}</div>
         </div>
         <Board data={board} mine={saved} />
-      </div>
-    </section>
+      </div></div>}
+    </main>
   );
 }

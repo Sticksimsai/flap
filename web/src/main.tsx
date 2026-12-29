@@ -51,6 +51,8 @@ function WalletButton() {
 function Shell() {
   const { data: status } = useApi("/status"), at = useLocation(), beat = useBeat(), small = innerWidth <= 640;
   useEffect(() => { if (!at.hash) scrollTo(0, 0); }, [at.pathname]);
+  // The game takes over the whole page, so it gets none of the site around it.
+  if (!/^\/(launch|vaults|setup|docs|coin\/[^/]+)?\/?$/.test(at.pathname)) return <Play missing={!/^\/play\/?$/.test(at.pathname)} />;
   return (
     <>
       <header>
@@ -65,7 +67,6 @@ function Shell() {
           <Route path="/" element={<Home />} /><Route path="/launch" element={<Launch status={status} />} />
           <Route path="/coin/:mint" element={<Coin status={status} />} /><Route path="/vaults" element={<Templates />} />
           <Route path="/setup" element={<Setup />} /><Route path="/docs" element={<Docs status={status} />} />
-          <Route path="/play" element={<Play />} /><Route path="*" element={<Play missing />} />
         </Routes>
       </main>
       <Footer status={status} beat={beat} />
