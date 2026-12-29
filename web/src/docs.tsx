@@ -39,6 +39,8 @@ export function Docs({ status }: { status: any }) {
       <p>At launch, the split is written into Pump.fun's own fee sharing settings. Pump.fun allows that to be set once, so the split can't be changed afterwards by you or by us.</p>
       <h2>Tax rates</h2>
       <p>On SOL and USDC pairs, Pump.fun sets the rate and lowers it as market cap grows. On other pairs you choose the rate{status?.tax?.max ? `, up to ${pct(status.tax.max)}` : ""}. Buys and sells are charged the same.</p>
+      {(status?.platformBps > 0 || status?.platformSolBps > 0) && <><h2 id="fee">Flappy's fee</h2>
+      <p>{status.platformBps > 0 && `On pairs where you choose the tax, Flappy takes ${pct(status.platformBps)} of every trade. `}{status.platformSolBps > 0 ? `On SOL and USDC pairs, Flappy takes ${pct(status.platformSolBps)} of the tax.` : "On SOL and USDC pairs, Flappy takes nothing."} It comes out of the coin's tax, so traders don't pay extra, and your split applies to what is left. It is locked at launch like the rest.</p></>}
       <h2>The five routes</h2>
       <dl className="long">
         <div><dt>Creator</dt><dd>Pump.fun pays the wallet you name.</dd></div>

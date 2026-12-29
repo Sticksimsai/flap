@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { Keypair, VersionedTransaction, type PublicKey } from "@solana/web3.js";
-import { config } from "./config.js";
+import { config, platformFee, platformProblem } from "./config.js";
 import { q, tx as dbTx } from "./db.js";
 import { keeper, mintKey, vaultKey } from "./keys.js";
 import { mintSigner, stock, takeMint } from "./vanity.js";
-import { checkAllocation, isAddress, toShareholders, type Allocation, type Shareholder } from "../shared/routes.js";
+import { checkAllocation, isAddress, lowestTax, platformShare, toShareholders, type Allocation, type Shareholder } from "../shared/routes.js";
 import {
   NATIVE_MINT, TOKEN_2022_PROGRAM_ID, amm, big, bn, connection, feeConfig, global, isSol, lookupTable, pack, pairs, pk, pump, push, resolvePair,
   sdk, sigOf, tokenBalance, quoteAta, type Pair,
@@ -63,12 +63,13 @@ async function launchIxs({ mint, user, name, symbol, uri, pair, pumpQuote, taxBp
     }),
   ] as const;
 }
+const cut = (taxBps: number | null) => ({ wallet: config.platformWallet, bps: platformShare(taxBps, platformFee()) });
 /** Runs a full five-route launch through Solana's simulator with the keeper as creator. Nothing is sent or spent. */
 export async function rehearse(): Promise<{ ok: boolean; note: string }> {
   const me = keeper().publicKey, mint = Keypair.generate().publicKey;
   const pair = (await pairs()).find((p) => p.kind === "sol")!;
   const allocation: Allocation = { wallet: me.toBase58(), walletBps: 2000, burnBps: 2000, holdersBps: 2000, liquidityBps: 2000, vaultBps: 2000, minHold: 1, vault: { template: "giveaway", rows: [{}] } };
-  const shares = toShareholders(allocation, (k) => vaultKey(mint.toBase58(), k).publicKey.toBase58());
+  const shares = toShareholders(allocation, (k) => vaultKey(mint.toBase58(), k).publicKey.toBase58(), cut(null));
   const ixs = await launchIxs({ mint, user: me, name: "Rehearsal", symbol: "TEST", uri: `${config.siteUrl}/m/test`, pair, taxBps: null, shares });
   const t = pack(me, [...ixs], (await connection().getLatestBlockhash()).blockhash, await lookupTable(), 900_000);
   if (!t) return { ok: false, note: "It doesn't fit in one transaction until the lookup table is made." };
@@ -83,6 +84,8 @@ export async function prepareLaunch(input: LaunchInput) {
   if (!symbol || Buffer.byteLength(symbol) > 13) throw new Problem("Give the coin a ticker of up to 13 characters.");
   const description = (input.description ?? "").trim().slice(0, 1000);
   const links = { x: link(input.links?.x, ["x.com", "twitter.com"]), telegram: link(input.links?.telegram, ["t.me"]), website: link(input.links?.website) };
+  const wrong = platformProblem();
+  if (wrong) throw new Problem("Launches are paused while a setting is fixed.", 503);
   const bad = checkAllocation(input.allocation);
   if (bad) throw new Problem(bad);
   const picture = readImage(input.image);
@@ -95,7 +98,8 @@ export async function prepareLaunch(input: LaunchInput) {
     taxBps = Math.round(input.taxPercent * 100);
     const max = Number(g.maxConfigurableCreatorFeeBps.toString());
     if (!g.creatorFeeConfigurable) throw new Problem("Pump.fun has custom tax rates switched off right now.");
-    if (taxBps < 1 || taxBps > max) throw new Problem(`Pump.fun allows a tax from 0.01% to ${max / 100}% on this pair.`);
+    const min = lowestTax(platformFee());
+    if (!(taxBps >= min && taxBps <= max)) throw new Problem(`Set a tax from ${min / 100}% to ${max / 100}% on this pair.`);
   }
 
   const id = randomUUID().replace(/-/g, "").slice(0, 16);
@@ -105,7 +109,7 @@ export async function prepareLaunch(input: LaunchInput) {
   let shares: Shareholder[];
   try {
     shares = toShareholders(input.allocation, (k) => vaultKey(mint.toBase58(), k).publicKey.toBase58(),
-      config.platformBps && isAddress(config.platformWallet) ? { wallet: config.platformWallet, bps: config.platformBps } : undefined);
+      cut(taxBps));
   } catch (e: any) { throw new Problem(e.message); }
 
   const uri = `${config.siteUrl}/m/${id}`;

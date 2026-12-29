@@ -43,7 +43,7 @@ const find = async (mint: unknown) => {
 
 app.get("/health", (_q, r) => void r.send("ok"));
 app.get("/api/status", run(async () => {
-  const base = { ready: (await checklist()).live, trading: chainReady(), sample: config.sample, platformBps: config.platformBps && config.platformWallet ? config.platformBps : 0 };
+  const base = { ready: (await checklist()).live, trading: chainReady(), sample: config.sample, platformBps: config.platformBps, platformSolBps: config.platformSolBps };
   if (!base.trading) return { ...base, tax: { on: true, max: 1000 } };
   const g = await global();
   return { ...base, keeper: keeper().publicKey.toBase58(), vanity: await stock(), tax: { on: g.creatorFeeConfigurable, max: Number(g.maxConfigurableCreatorFeeBps.toString()) } };

@@ -6,7 +6,7 @@ import { Card } from "./card";
 import { VaultScene } from "./pixels";
 import { signAll, useWallet } from "./wallet";
 import { askWallet } from "./main";
-import { TEMPLATES, checkAllocation, isAddress, templateById, type Allocation, type Field, type Params } from "../../shared/routes";
+import { TEMPLATES, checkAllocation, isAddress, lowestTax, platformShare, templateById, type Allocation, type Field, type Params } from "../../shared/routes";
 
 const blank = (id: string): Params => Object.fromEntries(templateById(id)!.fields.map((f) => [f.name, f.initial ?? ""]));
 const localTime = (s: string) => { if (!s) return ""; const d = new Date(Number(s) * 1000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
@@ -29,7 +29,9 @@ export function Launch({ status }: { status: any }) {
   const [wallet, setWallet] = useState(""), [minHold, setMinHold] = useState("100000"), [tpl, setTpl] = useState("giveaway"), [rows, setRows] = useState<Params[]>([blank("giveaway")]);
   const [error, setError] = useState(""), [steps, setSteps] = useState<Step[] | null>(null), [mint, setMint] = useState("");
   const p = pair ?? pairs?.[0], busy = steps?.some((s) => s.state === "now") ?? false;
-  const max = (status?.tax?.max ?? 1000) / 100;
+  const max = (status?.tax?.max ?? 1000) / 100, fee = { tradeBps: status?.platformBps ?? 0, setRateShareBps: status?.platformSolBps ?? 0 };
+  const min = Math.max(0.1, lowestTax(fee) / 100), taxBps = p?.kind === "custom" ? Math.round(Number(tax) * 100) : null;
+  const ours = taxBps == null ? fee.setRateShareBps : taxBps >= min * 100 ? platformShare(taxBps, fee) : 0;
   const alloc: Allocation = useMemo(() => ({
     wallet: wallet || account?.address || "", walletBps: shares.wallet, burnBps: shares.burn, holdersBps: shares.holders, liquidityBps: shares.liquidity, vaultBps: shares.vault,
     minHold: Number(minHold), vault: shares.vault ? { template: tpl, rows } : null,
@@ -101,7 +103,7 @@ export function Launch({ status }: { status: any }) {
             {pair && !pairs?.some((x) => x.mint === pair.mint) && <button type="button" aria-pressed>{pair.symbol}</button>}</div>
           <div className="row"><label className="grow">Or pair with any Pump.fun coin<input className="mono" placeholder="Coin address" value={custom} onChange={(e) => setCustom(e.target.value)} /></label><button type="button" className="btn ghost" disabled={!isAddress(custom.trim())} onClick={find}>Use this</button></div>
           {p && (p.kind === "custom"
-            ? <label className="rate">Tax rate<small>Charged on every buy and sell. Pump.fun allows up to {max}%.</small><span className="row"><input type="range" min="0.1" max={max} step="0.1" value={tax} onChange={(e) => setTax(e.target.value)} aria-label="Tax rate" /><input className="tight" inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} aria-label="Tax rate in percent" />%</span></label>
+            ? <label className="rate">Tax rate<small>Charged on every buy and sell, from {min}% to {max}%.{fee.tradeBps > 0 && ` Flappy's ${pct(fee.tradeBps)} comes out of it.`}</small><span className="row"><input type="range" min={min} max={max} step="0.1" value={tax} onChange={(e) => setTax(e.target.value)} aria-label="Tax rate" /><input className="tight" inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} aria-label="Tax rate in percent" />%</span></label>
             : <p className="hint">Pump.fun sets the creator fee on {p.symbol} pairs, and it changes with market cap. To choose your own rate, pick a pair other than SOL or USDC.</p>)}
         </fieldset>
 
@@ -136,11 +138,11 @@ export function Launch({ status }: { status: any }) {
             <div><dt>Tax</dt><dd>{p?.kind === "custom" ? `${tax || 0}%` : "Pump.fun rate"}</dd></div>
             {CUTS.filter((c) => shares[c.key] > 0).map((c) => <div key={c.key}><dt>{c.key === "vault" ? `${t.name} vault` : c.name}</dt><dd>{pct(shares[c.key])}</dd></div>)}
             {status?.ready && <div><dt>Address</dt><dd>{status.vanity > 0 ? "ends fLappy" : "Ordinary"}</dd></div>}
-            {status?.platformBps > 0 && <div><dt>Flappy's cut of the tax</dt><dd>{pct(status.platformBps)}</dd></div>}
+            {ours > 0 && <div><dt>Flappy's fee</dt><dd>{taxBps == null ? `${pct(ours)} of the tax` : `${pct(fee.tradeBps)} of trades`}</dd></div>}
             {Number(f.buy) > 0 && <div><dt>First buy</dt><dd>{f.buy} {p?.symbol}</dd></div>}
           </dl>
           {status?.ready && !status.vanity && <p className="fine">No address ending in fLappy is ready right now. Launch with an ordinary one, or come back in a few minutes.</p>}
-          {status?.platformBps > 0 && <p className="fine">The split above applies to what is left after Flappy's cut.</p>}
+          {ours > 0 && <p className="fine">Flappy's fee comes out of the tax, so traders don't pay extra. Your split applies to the rest{taxBps == null ? "" : `, which is ${pct(taxBps - fee.tradeBps)} of each trade`}.</p>}
           {(shares.burn > 0 || shares.holders > 0 || shares.liquidity > 0 || (shares.vault > 0 && tpl !== "split")) && <p className="fine">Flappy's server runs these routes from wallets it controls. <Link to="/docs#trust">What that means</Link></p>}
           {steps && <ol className="steps">{steps.map((s) => <li key={s.label} className={s.state}>{s.label}<span>{{ wait: "Waiting", now: "Sending", done: "Done", failed: "Failed" }[s.state]}</span></li>)}</ol>}
           {error && <p className="err" role="alert">{error}</p>}

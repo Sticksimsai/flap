@@ -105,6 +105,20 @@ test("on SOL and USDC pairs no custom rate is sent; a rate above Pump.fun's limi
   const ok = await launch.prepareLaunch(ask(user, a, { pair: other, taxPercent: 5 }));
   assert.equal((await db.q("select tax_bps from coins where mint=$1", [ok.mint]))[0].tax_bps, 500);
 });
+test("the platform fee is written into the coin, and a broken fee setting stops launches", async () => {
+  const { config } = await import("../server/config");
+  const user = Keypair.generate().publicKey.toBase58(), other = Keypair.generate().publicKey.toBase58(), us = Keypair.generate().publicKey.toBase58(), a = alloc({ wallet: user, walletBps: 5000, burnBps: 5000 });
+  const cutOf = (r: any) => r.shares.find((s: any) => s.address === us)?.bps;
+  Object.assign(config, { platformBps: 50, platformSolBps: 1000, platformWallet: us });
+  try {
+    assert.equal(cutOf(await launch.prepareLaunch(ask(user, a, { pair: other, taxPercent: 5 }))), 1000);
+    assert.equal(cutOf(await launch.prepareLaunch(ask(user, a, { pair: other, taxPercent: 1 }))), 5000);
+    assert.equal(cutOf(await launch.prepareLaunch(ask(user, a))), 1000);
+    await assert.rejects(launch.prepareLaunch(ask(user, a, { pair: other, taxPercent: 0.9 })), /from 1%/);
+    config.platformWallet = "";
+    await assert.rejects(launch.prepareLaunch(ask(user, a)), /paused/);
+  } finally { Object.assign(config, { platformBps: 0, platformSolBps: 0, platformWallet: "" }); }
+});
 test("a file that isn't a picture is refused", async () => {
   const user = Keypair.generate().publicKey.toBase58();
   await assert.rejects(launch.prepareLaunch(ask(user, alloc({ wallet: user, walletBps: 10_000 }), { image: "data:image/png;base64," + Buffer.from("<script>alert(1)</script>").toString("base64") })), /not a picture/);

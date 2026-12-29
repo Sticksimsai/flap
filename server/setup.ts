@@ -1,7 +1,7 @@
 /** Things the server sorts out for itself, and the checklist that shows what is left for a person to do. */
 import { AddressLookupTableProgram, ComputeBudgetProgram, Keypair, PublicKey } from "@solana/web3.js";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { chainReady, config } from "./config.js";
+import { chainReady, config, platformProblem } from "./config.js";
 import { q } from "./db.js";
 import { keeper } from "./keys.js";
 import { build, cached, connection, forget, lookupTable, pump, push, sigOf } from "./chain.js";
@@ -53,6 +53,8 @@ export const checklist = () =>
       const n = await stock();
       add("flappy addresses", n > 0, finderReady() ? `${n} ready, each ending in ${ENDING} in some mix of capitals. More are found in the background.` : `${n} ready. The finder didn't compile, so no more will be found.`);
     }
+    const wrong = platformProblem();
+    add("Flappy's fee", !wrong, wrong ?? (config.platformBps || config.platformSolBps ? `${config.platformBps / 100}% of every trade where creators set the tax. ${config.platformSolBps / 100}% of the tax on SOL and USDC pairs. Paid to ${config.platformWallet}.` : "Off. Set PLATFORM_BPS and PLATFORM_WALLET to charge one."));
     if (!config.rpcUrl) add("Solana RPC", false, "Add RPC_URL in Render. Use a paid plan from Helius, Triton or QuickNode.");
     if (!chainReady()) return { live: false, keeper: me, checks };
     let up = false;

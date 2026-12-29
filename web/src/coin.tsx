@@ -124,6 +124,7 @@ export function Coin({ status }: { status: any }) {
       setLock(""); reload();
     } catch (e: any) { setLock(e.message); }
   };
+  const fee = c.shares?.find((x: any) => x.route === "platform")?.bps ?? 0;
   return (
     <>
       {c.sample && ready && <p className="notice">This is a sample coin with made-up numbers.</p>}
@@ -141,7 +142,7 @@ export function Coin({ status }: { status: any }) {
             <h2>Where the tax goes</h2>
             <Slip shares={shares} />
             <div className="tiles">{CUTS.filter((k) => shares[k.key] > 0).map((k) => <div key={k.key} className="tile frame"><RouteScene k={k.key} pulse={hits[c.mint] ?? 0} /><h3>{k.name} <b>{pct(shares[k.key])}</b></h3><p>{outcome[k.key]}</p></div>)}</div>
-            <p className="fine">{c.status === "live" ? "Locked on Pump.fun, so nobody can change it. " : ""}{units(sum("collect", "collect")?.amount ?? 0, c.quote_decimals)} {c.quote_symbol} collected so far, {units(c.vault.pending, c.quote_decimals)} {c.quote_symbol} waiting to be.</p>
+            <p className="fine">{c.status === "live" ? "Locked on Pump.fun, so nobody can change it. " : ""}{fee > 0 ? `The split is of what is left after Flappy's fee, ${c.tax_bps ? `${pct((fee * c.tax_bps) / 10_000)} of each trade` : `${pct(fee)} of the tax`}. ` : ""}{units(sum("collect", "collect")?.amount ?? 0, c.quote_decimals)} {c.quote_symbol} collected so far, {units(c.vault.pending, c.quote_decimals)} {c.quote_symbol} waiting to be.</p>
           </section>
           <section>
             <h2>Receipts</h2>

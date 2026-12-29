@@ -168,6 +168,17 @@ export function apportion(total: number, weights: number[]): number[] {
 }
 
 /**
+ * The platform's share of a coin's tax, in the units Pump.fun wants.
+ * Where the creator sets the rate, `tradeBps` is a cut of every trade: 50 (0.5%) out of a 5% tax is 10% of the tax.
+ * On SOL and USDC pairs Pump.fun sets the rate and keeps changing it, so only a fixed share of the tax is possible.
+ */
+export type PlatformFee = { tradeBps: number; setRateShareBps: number };
+export const platformShare = (taxBps: number | null, fee: PlatformFee) =>
+  taxBps == null ? fee.setRateShareBps : fee.tradeBps ? Math.round((fee.tradeBps * 10_000) / taxBps) : 0;
+/** The platform may never take more than half of a tax, so that is the lowest rate a creator can pick. */
+export const lowestTax = (fee: PlatformFee) => Math.max(1, fee.tradeBps * 2);
+
+/**
  * Turns an allocation into the shareholder list written on chain.
  * Pump.fun's rules: 1 to 10 entries, no duplicates, none at zero, total 10,000.
  */

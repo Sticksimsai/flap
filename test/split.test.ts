@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Keypair } from "@solana/web3.js";
-import { apportion, checkAllocation, toShareholders, type Allocation, type RouteKind } from "../shared/routes";
+import { apportion, checkAllocation, lowestTax, platformShare, toShareholders, type Allocation, type RouteKind } from "../shared/routes";
 import { pickWinner, shareOut } from "../server/payouts";
 
 const addr = () => Keypair.generate().publicKey.toBase58();
@@ -53,4 +53,17 @@ test("a draw repeats exactly, ignores list order, and follows balance", () => {
   for (let i = 0; i < 4000; i++) if (pickWinner(`h${i}`, "m", e)!.winner === "a") a++;
   assert.ok(a > 2850 && a < 3150, `a won ${a} of 4000, expected about 3000`);
   assert.equal(pickWinner("h", "m", new Map()), null);
+});
+test("the platform gets 0.5% of every trade at any tax rate, and a fixed share on SOL pairs", () => {
+  const fee = { tradeBps: 50, setRateShareBps: 1000 };
+  assert.equal(platformShare(500, fee), 1000);
+  assert.equal(lowestTax(fee), 100);
+  for (let tax = 100; tax <= 1000; tax++) {
+    const s = toShareholders(base(), (k) => vaults[k], { wallet: addr(), bps: platformShare(tax, fee) });
+    const got = (tax * s.find((x) => x.route === "platform")!.bps) / 10_000;
+    assert.ok(Math.abs(got - 50) <= 0.05, `${tax}: ${got}`);
+    assert.equal(total(s), 10_000);
+  }
+  assert.equal(platformShare(null, fee), 1000);
+  assert.equal(platformShare(500, { tradeBps: 0, setRateShareBps: 0 }), 0);
 });
