@@ -16,6 +16,7 @@ import { Launch } from "./launch";
 import { Coin } from "./coin";
 import { Docs, Templates } from "./docs";
 import { Footer } from "./footer";
+import { Play } from "./play";
 import { Setup } from "./setup";
 
 let openWallets: () => void = () => {};
@@ -64,7 +65,7 @@ function Shell() {
           <Route path="/" element={<Home />} /><Route path="/launch" element={<Launch status={status} />} />
           <Route path="/coin/:mint" element={<Coin status={status} />} /><Route path="/vaults" element={<Templates />} />
           <Route path="/setup" element={<Setup />} /><Route path="/docs" element={<Docs status={status} />} />
-          <Route path="*" element={<section className="empty"><h1>Page not found</h1><Link to="/" className="btn">See all coins</Link></section>} />
+          <Route path="/play" element={<Play />} /><Route path="*" element={<Play missing />} />
         </Routes>
       </main>
       <Footer status={status} beat={beat} />

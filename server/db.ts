@@ -36,6 +36,9 @@ create table if not exists draws(id bigserial primary key, mint text not null, s
 create table if not exists mints(address text primary key, n text not null, looks int not null, found_at timestamptz not null default now(),
   used_by text, used_at timestamptz);
 create table if not exists settings(k text primary key, v text not null);
+create table if not exists plays(id text primary key, seed bigint not null, used boolean not null default false, started_at timestamptz not null default now());
+create table if not exists scores(id bigserial primary key, name text not null, score int not null, coins int not null default 0, at timestamptz not null default now());
+create index if not exists scores_best on scores(name, score desc);
 create table if not exists prices(mint text not null, t bigint not null, price double precision not null, primary key(mint, t));
 `;
 

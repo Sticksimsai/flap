@@ -102,7 +102,7 @@ export function Coin({ status }: { status: any }) {
   const { data: mine } = useApi<any>(account && c?.alloc.holdersBps ? `/coins/${mint}/wallet/${account.address}` : null, 30_000);
   const [copied, setCopied] = useState(false), [lock, setLock] = useState(""), hits = useHits();
   useEffect(() => { if (c && hits[c.mint]) reload(); }, [c && hits[c.mint]]);
-  if (error && !c) return <section className="empty"><h1>{error}</h1><Link className="btn" to="/">See all coins</Link></section>;
+  if (error && !c) return <section className="empty"><h1>{error}</h1><div className="row"><Link className="btn" to="/">See all coins</Link><Link className="btn ghost" to="/play">Fly the pig instead</Link></div></section>;
   if (!c) return <section className="empty" aria-busy="true"><p>Loading</p></section>;
   const shares = Object.fromEntries(CUTS.map((k) => [k.key, c.alloc[k.field]])) as Record<Cut, number>;
   const sum = (route: string, kind: string) => c.totals.find((t: any) => t.route === route && t.kind === kind);

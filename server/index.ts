@@ -8,10 +8,11 @@ import { openDb, q } from "./db.js";
 import { keeper, vaultKey } from "./keys.js";
 import { Problem, explain, prepareLaunch, relock, settleLaunch, submitStep, toRaw } from "./launch.js";
 import { claim, nextClaim, spendable, startKeeper } from "./keeper.js";
-import { COIN_DECIMALS, build, cached, global, pairs, pendingTax, pk, resolvePair, trade, type Coin } from "./chain.js";
+import { COIN_DECIMALS, build, cached, forget, global, pairs, pendingTax, pk, resolvePair, trade, type Coin } from "./chain.js";
 import { isAddress, type RouteKind } from "../shared/routes.js";
 import { checklist } from "./setup.js";
 import { keepStocked, stock, stopFinder } from "./vanity.js";
+import { boards, saveRun, startRun } from "./scores.js";
 import { moveSamples, seedSamples } from "./sample.js";
 
 const app = express();
@@ -144,6 +145,10 @@ app.post("/api/claim", limit("claim", 10, 60), run(async (req) => {
   return claim(c, wallet).catch((e) => { throw e instanceof Problem ? e : new Problem(e.logs ? explain(e) : e.message, 409); });
 }));
 
+app.post("/api/game/start", limit("play", 40, 60), run(async () => startRun()));
+app.get("/api/game/scores", limit("scores", 60, 60), run(async () => cached("scores", 3000, boards)));
+app.post("/api/game/score", limit("score", 20, 60), run(async (req) => { const r = await saveRun(req.body); forget("scores"); return r; }));
+
 app.get("/i/:id", run(async (req, res) => {
   const [m] = await q("select mime,bytes from media where id=$1", [req.params.id]);
   if (!m) throw new Problem("No picture", 404);
@@ -160,7 +165,9 @@ const dist = resolve("dist");
 if (existsSync(dist)) {
   app.use(express.static(dist, { index: false, maxAge: "1h" }));
   const html = readFileSync(resolve(dist, "index.html"), "utf8");
-  app.get(/.*/, (_q, r) => void r.type("html").send(html));
+  // Pages that don't exist still get the site, which shows the game, but with an honest status.
+  const real = /^\/(launch|vaults|setup|docs|play|coin\/[^/]+)?\/?$/;
+  app.get(/.*/, (req, r) => void r.status(real.test(req.path) ? 200 : 404).type("html").send(html));
 }
 app.use((e: any, _q: Request, res: Response, _n: NextFunction) => {
   const known = e instanceof Problem, status = known ? e.status : e.type === "entity.too.large" ? 413 : 500;
