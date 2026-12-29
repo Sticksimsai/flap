@@ -27,7 +27,7 @@ function build(g: Game) {
 export const speed = (score: number) => Math.min(1.75, 1.15 + score * 0.008);
 export const gateWidth = GATE_W;
 /** Coins hang halfway between one gate and the next. */
-export const coinX = (gate: Gate) => gate.x + GATE_W + (APART - GATE_W) / 2 - 3;
+export const COIN = 11, coinX = (gate: Gate) => gate.x + GATE_W + (APART - GATE_W) / 2 - 5;
 
 /** One sixtieth of a second. */
 export function step(g: Game, flap: boolean) {
@@ -47,7 +47,7 @@ export function step(g: Game, flap: boolean) {
     if (l < p.x + GATE_W && (u < p.top || d > p.top + p.gap)) { g.dead = true; return; }
     if (!p.done && l > p.x + GATE_W) { p.done = true; g.score++; }
     const c = coinX(p);
-    if (!p.got && l < c + 7 && r > c && u < p.coin + 7 && d > p.coin) { p.got = true; g.score++; g.coins++; }
+    if (!p.got && l < c + COIN && r > c && u < p.coin + COIN && d > p.coin) { p.got = true; g.score++; g.coins++; }
   }
   if (g.t >= LONGEST) g.dead = true;
 }
