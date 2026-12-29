@@ -98,8 +98,9 @@ export async function prepareLaunch(input: LaunchInput) {
     taxBps = Math.round(input.taxPercent * 100);
     const max = Number(g.maxConfigurableCreatorFeeBps.toString());
     if (!g.creatorFeeConfigurable) throw new Problem("Pump.fun has custom tax rates switched off right now.");
-    const min = lowestTax(platformFee());
-    if (!(taxBps >= min && taxBps <= max)) throw new Problem(`Set a tax from ${min / 100}% to ${max / 100}% on this pair.`);
+    // Never ask for more than Pump.fun allows, even if that leaves only one rate.
+    const min = Math.min(max, lowestTax(platformFee()));
+    if (!(taxBps >= min && taxBps <= max)) throw new Problem(min >= max ? `The tax on this pair has to be ${max / 100}%.` : `Set a tax from ${min / 100}% to ${max / 100}% on this pair.`);
   }
 
   const id = randomUUID().replace(/-/g, "").slice(0, 16);

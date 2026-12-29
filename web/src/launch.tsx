@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { CUTS, api, pct, useApi } from "./lib";
 import { Slip, flip, type Shares } from "./slip";
@@ -24,13 +24,14 @@ type Step = { label: string; state: "wait" | "now" | "done" | "failed" };
 export function Launch({ status }: { status: any }) {
   const { account } = useWallet(), { data: pairs } = useApi<any[]>("/pairs");
   const [f, setF] = useState({ name: "", symbol: "", description: "", x: "", telegram: "", website: "", buy: "" });
-  const [image, setImage] = useState(""), [pair, setPair] = useState<any>(null), [custom, setCustom] = useState(""), [tax, setTax] = useState("3");
+  const [image, setImage] = useState(""), [pair, setPair] = useState<any>(null), [custom, setCustom] = useState(""), [tax, setTax] = useState("1");
   const [shares, setShares] = useState<Shares>({ wallet: 2000, burn: 4000, holders: 4000, liquidity: 0, vault: 0 });
   const [wallet, setWallet] = useState(""), [minHold, setMinHold] = useState("100000"), [tpl, setTpl] = useState("giveaway"), [rows, setRows] = useState<Params[]>([blank("giveaway")]);
   const [error, setError] = useState(""), [steps, setSteps] = useState<Step[] | null>(null), [mint, setMint] = useState("");
   const p = pair ?? pairs?.[0], busy = steps?.some((s) => s.state === "now") ?? false;
-  const max = (status?.tax?.max ?? 1000) / 100, fee = { tradeBps: status?.platformBps ?? 0, setRateShareBps: status?.platformSolBps ?? 0 };
-  const min = Math.max(0.1, lowestTax(fee) / 100), taxBps = p?.kind === "custom" ? Math.round(Number(tax) * 100) : null;
+  const max = (status?.tax?.max ?? 100) / 100, fee = { tradeBps: status?.platformBps ?? 0, setRateShareBps: status?.platformSolBps ?? 0 };
+  const min = Math.min(max, Math.max(0.1, lowestTax(fee) / 100)), fixed = min >= max, taxBps = p?.kind === "custom" ? Math.round(Number(tax) * 100) : null;
+  useEffect(() => { if (status) setTax((t) => String(Math.max(min, Math.min(max, Number(t) || max)))); }, [status, min, max]);
   const ours = taxBps == null ? fee.setRateShareBps : taxBps >= min * 100 ? platformShare(taxBps, fee) : 0;
   const alloc: Allocation = useMemo(() => ({
     wallet: wallet || account?.address || "", walletBps: shares.wallet, burnBps: shares.burn, holdersBps: shares.holders, liquidityBps: shares.liquidity, vaultBps: shares.vault,
@@ -103,7 +104,7 @@ export function Launch({ status }: { status: any }) {
             {pair && !pairs?.some((x) => x.mint === pair.mint) && <button type="button" aria-pressed>{pair.symbol}</button>}</div>
           <div className="row"><label className="grow">Or pair with any Pump.fun coin<input className="mono" placeholder="Coin address" value={custom} onChange={(e) => setCustom(e.target.value)} /></label><button type="button" className="btn ghost" disabled={!isAddress(custom.trim())} onClick={find}>Use this</button></div>
           {p && (p.kind === "custom"
-            ? <label className="rate">Tax rate<small>Charged on every buy and sell, from {min}% to {max}%.{fee.tradeBps > 0 && ` Flappy's ${pct(fee.tradeBps)} comes out of it.`}</small><span className="row"><input type="range" min={min} max={max} step="0.1" value={tax} onChange={(e) => setTax(e.target.value)} aria-label="Tax rate" /><input className="tight" inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} aria-label="Tax rate in percent" />%</span></label>
+            ? fixed ? <p className="hint">The tax on {p.symbol} pairs is {max}% of every buy and sell. That is the most Pump.fun allows.{fee.tradeBps > 0 && ` Flappy's ${pct(fee.tradeBps)} comes out of it.`}</p> : <label className="rate">Tax rate<small>Charged on every buy and sell, from {min}% to {max}%.{fee.tradeBps > 0 && ` Flappy's ${pct(fee.tradeBps)} comes out of it.`}</small><span className="row"><input type="range" min={min} max={max} step="0.1" value={tax} onChange={(e) => setTax(e.target.value)} aria-label="Tax rate" /><input className="tight" inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} aria-label="Tax rate in percent" />%</span></label>
             : <p className="hint">Pump.fun sets the creator fee on {p.symbol} pairs, and it changes with market cap. To choose your own rate, pick a pair other than SOL or USDC.</p>)}
         </fieldset>
 

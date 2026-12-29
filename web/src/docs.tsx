@@ -61,15 +61,15 @@ const cash = (n: number) => n.toLocaleString("en-US", { style: "currency", curre
 const GETS: Record<Cut, string> = { wallet: "to the creator", burn: "buys coins and burns them", holders: "shared between holders", liquidity: "saved for the pool", vault: "into the vault" };
 /** Follows one trade through the tax, with the same sums the server uses. */
 function Numbers({ status }: { status: any }) {
-  const fee = status?.platformBps ?? 0, max = status?.tax?.max ?? 1000, min = Math.max(100, lowestTax({ tradeBps: fee, setRateShareBps: 0 }));
-  const [size, setSize] = useState(1000), [tax, setTax] = useState(500);
+  const fee = status?.platformBps ?? 0, max = status?.tax?.max ?? 100, min = Math.min(max, Math.max(10, lowestTax({ tradeBps: fee, setRateShareBps: 0 })));
+  const [size, setSize] = useState(1000), [picked, setTax] = useState(100), tax = Math.max(min, Math.min(max, picked));
   const [shares, setShares] = useState<Shares>({ wallet: 2000, burn: 3000, holders: 3000, liquidity: 2000, vault: 0 });
   const all = (size * tax) / 10_000, ours = (size * fee) / 10_000, rest = all - ours;
   return (
     <div className="sum frame">
       <div className="sumtop">
         <div><span className="lab">Someone trades</span><div className="tabs" role="group" aria-label="Trade size">{[100, 1000, 10_000].map((n) => <button key={n} type="button" aria-pressed={size === n} onClick={() => setSize(n)}>${n.toLocaleString("en-US")}</button>)}</div></div>
-        <label>Tax rate, {pct(tax)}<input type="range" min={min} max={max} step={10} value={tax} onChange={(e) => setTax(Number(e.target.value))} /></label>
+        {min < max ? <label>Tax rate, {pct(tax)}<input type="range" min={min} max={max} step={5} value={tax} onChange={(e) => setTax(Number(e.target.value))} /></label> : <p><span className="lab">Tax rate, {pct(max)}</span><span className="muted">The most Pump.fun allows</span></p>}
       </div>
       <Slip shares={shares} onChange={setShares} />
       <div className="picks" role="group" aria-label="Routes">{CUTS.map((c) => <button type="button" key={c.key} className="pick" aria-pressed={shares[c.key] > 0} onClick={() => setShares(flip(shares, c.key))}><i className={`sw r-${c.key}`} />{c.name}</button>)}</div>
@@ -78,7 +78,7 @@ function Numbers({ status }: { status: any }) {
         {CUTS.filter((c) => shares[c.key] > 0).map((c) => <div key={c.key}><dt><i className={`sw r-${c.key}`} />{c.name}<small>{GETS[c.key]}</small></dt><dd>{cash((rest * shares[c.key]) / 10_000)}</dd></div>)}
         {fee > 0 && <div><dt><i className="sw r-none" />Flappy<small>{pct(fee)} of the trade</small></dt><dd>{cash(ours)}</dd></div>}
       </dl>
-      <p className="fine">For a pair where the creator picks the tax. Pump.fun's own fees are charged on top.</p>
+      <p className="fine">For pairs other than SOL and USDC. Pump.fun's own fees are charged on top.</p>
     </div>
   );
 }
@@ -92,8 +92,16 @@ const ROUTES: [Cut, string, string][] = [
 ];
 export function Docs({ status }: { status: any }) {
   const { hash, key } = useLocation();
-  useEffect(() => { if (hash) document.getElementById(hash.slice(1))?.scrollIntoView(); }, [hash, key]);
-  const fee = status?.platformBps ?? 0, solFee = status?.platformSolBps ?? 0, max = status?.tax?.max ?? 1000;
+  useEffect(() => {
+    if (!hash) return;
+    // The page above can still be loading, so hold the place until it settles or the reader moves.
+    const go = () => document.getElementById(hash.slice(1))?.scrollIntoView(), grow = new ResizeObserver(go), stop = () => grow.disconnect();
+    go(); grow.observe(document.body);
+    const t = setTimeout(stop, 2500), on = ["wheel", "touchstart", "keydown", "pointerdown"];
+    on.forEach((e) => addEventListener(e, stop, { passive: true }));
+    return () => { stop(); clearTimeout(t); on.forEach((e) => removeEventListener(e, stop)); };
+  }, [hash, key]);
+  const fee = status?.platformBps ?? 0, solFee = status?.platformSolBps ?? 0, max = status?.tax?.max ?? 100;
   const low = Math.max(10, lowestTax({ tradeBps: fee, setRateShareBps: 0 }));
   return (
     <div className="docs">
@@ -102,11 +110,11 @@ export function Docs({ status }: { status: any }) {
         <section id="how">
           <h1>How Flappy works</h1>
           <p>Every trade on Pump.fun pays a small creator fee, and normally one wallet keeps it. On Flappy, the fee gets a job. It can burn the coin, pay holders, deepen the pool or fill a vault. We call it the coin's tax.</p>
-          <p>The creator picks the split at launch. Pump.fun then locks it, so nobody can change it later, including us.</p>
+          <p>The creator picks the split at launch. Pump.fun then locks it, so neither the creator nor Flappy can change it later.</p>
         </section>
         <section id="numbers">
           <h2>Try the numbers</h2>
-          <p>Change the trade, the tax and the split to see where the money ends up.</p>
+          <p>Change the trade and the split to see where the money ends up.</p>
           <Numbers status={status} />
         </section>
         <section id="launching">
@@ -122,12 +130,12 @@ export function Docs({ status }: { status: any }) {
         </section>
         <section id="fee">
           <h2>Rates and fees</h2>
-          <p>Buys and sells are taxed the same. Who sets the rate depends on the pair.</p>
+          <p>Buys and sells are taxed the same. The rate depends on the pair.</p>
           <table className="versus">
             <thead><tr><th>Pair</th><th>Tax rate</th><th>Flappy's fee</th></tr></thead>
             <tbody>
               <tr><th scope="row">SOL or USDC</th><td data-l="Tax rate">Set by Pump.fun. It changes with market cap.</td><td data-l="Flappy's fee">{solFee > 0 ? `${pct(solFee)} of the tax` : "None"}</td></tr>
-              <tr><th scope="row">Anything else</th><td data-l="Tax rate">Set by the creator, from {pct(low)} to {pct(max)}</td><td data-l="Flappy's fee">{fee > 0 ? `${pct(fee)} of every trade` : "None"}</td></tr>
+              <tr><th scope="row">Anything else</th><td data-l="Tax rate">{low >= max ? `${pct(max)}, the most Pump.fun allows` : `Set by the creator, from ${pct(low)} to ${pct(max)}`}</td><td data-l="Flappy's fee">{fee > 0 ? `${pct(fee)} of every trade` : "None"}</td></tr>
             </tbody>
           </table>
           {(fee > 0 || solFee > 0) && <p>Our fee comes out of the tax, so traders don't pay extra for it. The creator's split applies to what is left. It's locked at launch like everything else.</p>}
@@ -149,7 +157,7 @@ export function Docs({ status }: { status: any }) {
         </section>
         <section id="trust">
           <h2>Who holds the money</h2>
-          <p>Pump.fun enforces the split. What happens to each share after that depends on where it goes.</p>
+          <p>Pump.fun enforces the split. What happens to each share after that depends on where it goes. Pump.fun says it may still make limited changes itself if a community takes over a coin.</p>
           <table className="versus">
             <thead><tr><th>Share</th><th>Held by</th><th>What you rely on</th></tr></thead>
             <tbody>
