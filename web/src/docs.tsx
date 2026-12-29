@@ -29,7 +29,7 @@ const FORK = [
 ];
 const MENU: [string, [string, string][]][] = [
   ["Basics", [["how", "How it works"], ["numbers", "Try the numbers"], ["launching", "Launching"]]],
-  ["The tax", [["fee", "Rates and fees"], ["routes", "The five routes"], ["vaults", "Vaults"], ["timing", "When it pays"]]],
+  ["The tax", [["fee", "Rates and fees"], ["routes", "The five routes"], ["vaults", "Vaults"], ["season", "The season pot"], ["timing", "When it pays"]]],
   ["Trust", [["trust", "Who holds the money"], ["draw", "Check a draw"], ["address", "Coin addresses"], ["risk", "Risk"]]],
   ["Origins", [["fork", "Forked from Flap"]]],
 ];
@@ -88,7 +88,7 @@ const ROUTES: [Cut, string, string][] = [
   ["burn", "Buys the coin, then burns what it bought.", "Each buy is kept to 1% of the pool or less, so it doesn't shove the price around."],
   ["holders", "Pays everyone who holds enough of the coin.", "Bigger holders get more. You're paid in the pair token. On token pairs, a wallet is paid once it has an account for that token."],
   ["liquidity", "Makes the coin's trading pool deeper for good.", "Waits until the coin graduates, because Pump.fun's curve takes no outside liquidity. Then it's added to the PumpSwap pool and the pool shares are burned."],
-  ["vault", "Follows a rule you pick from the templates.", "Split it, give it away, raffle it or lock it until a date."],
+  ["vault", "Follows a rule you pick from the templates.", "Feed the season pot, split it, give it away, raffle it or lock it until a date."],
 ];
 export function Docs({ status }: { status: any }) {
   const { hash, key } = useLocation();
@@ -150,6 +150,13 @@ export function Docs({ status }: { status: any }) {
           <dl className="long">{TEMPLATES.map((t) => <div key={t.id}><dt>{t.name}</dt><dd>{t.summary}</dd></div>)}</dl>
           <p><Link to="/vaults">See every template and its settings</Link></p>
         </section>
+        <section id="season">
+          <h2>The season pot</h2>
+          <p>Coins with the Season vault all pay into one pot. When a round ends, the 10 best scores in <Link to="/play">Fly the pig</Link> split it, and the SOL goes straight to their wallets.</p>
+          <p>Wallets must hold coins that feed the pot, both to be paid and to set the limit: nobody wins more than their coins are worth. Holdings are checked after the round ends. Unused prizes carry over, and so does the whole pot if it's under 0.05 SOL.</p>
+          <p>The server replays each run before it counts, so scores can't be made up. It can't spot a bot that really plays well. Flappy can block wallets that abuse it, and at most two wallets on one connection can be paid.</p>
+          <p><Link to="/season">See the pot and this round</Link></p>
+        </section>
         <section id="timing">
           <h2>When it pays</h2>
           <p>Flappy checks each coin about once a minute. It acts when there is enough to be worth the network fee, which is around 0.01 SOL on SOL pairs. Smaller amounts wait and add up.</p>
@@ -162,7 +169,7 @@ export function Docs({ status }: { status: any }) {
             <thead><tr><th>Share</th><th>Held by</th><th>What you rely on</th></tr></thead>
             <tbody>
               <tr><th scope="row">Creator, Split vault</th><td data-l="Held by">Nobody. Pump.fun pays the wallets directly.</td><td data-l="You rely on">Pump.fun</td></tr>
-              <tr><th scope="row">Burn, holders, liquidity, other vaults</th><td data-l="Held by">A wallet made for that coin and route</td><td data-l="You rely on">Flappy's server, which has the keys</td></tr>
+              <tr><th scope="row">Burn, holders, liquidity, other vaults</th><td data-l="Held by">A wallet made for that coin and route, or the shared season pot</td><td data-l="You rely on">Flappy's server, which has the keys</td></tr>
               <tr><th scope="row">Your own wallet</th><td data-l="Held by">You. Flappy never sees your keys.</td><td data-l="You rely on">Yourself</td></tr>
             </tbody>
           </table>

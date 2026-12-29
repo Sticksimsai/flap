@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { AddressLookupTableAccount, Connection, Keypair, PublicKey, SystemInstruction, SystemProgram, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { AccountLayout, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import bs58 from "bs58";
+import nacl from "tweetnacl";
 import BN from "bn.js";
 
 process.env.PGLITE_DIR = join(mkdtempSync(join(tmpdir(), "flappy-")), "db");
@@ -222,4 +223,59 @@ test("two launches at once never share an address", async () => {
   const v = await import("../server/vanity");
   const got = await Promise.all([v.takeMint("a"), v.takeMint("b"), v.takeMint("c")]);
   assert.equal(new Set(got.filter(Boolean)).size, 2); assert.equal(got.filter((g) => !g).length, 1);
+});
+
+test("the season pot pays the round's best holders once, caps each at what they hold, and survives a crash", async () => {
+  const S = await import("../server/season"), key = keys.seasonKey().publicKey.toBase58(), P = (_n: number) => Keypair.generate().publicKey.toBase58();
+  const user = P(1), a = alloc({ wallet: user, walletBps: 5000, vaultBps: 5000, vault: { template: "season", rows: [{}] } });
+  const c = await live(a), d = await live(a);
+  // Both coins pay the same wallet, straight from Pump.fun.
+  for (const x of [c, d]) assert.equal(x.shares.find((s: any) => s.route === "vault")!.address, key);
+  await assert.rejects(launch.prepareLaunch(ask(user, a, { pair: USDC })), /SOL pairs/);
+  await db.q("update coins set price=0.000001 where mint=$1", [c.mint]);
+  chain.forget("season-coins");
+  const [first, second, poor, sybil, small] = Array.from({ length: 5 }, () => P(1));
+  const hold = (w: string, sol: number) => coins.set(chain.coinAta(w, c.mint).toBase58(), BigInt(Math.round(sol / 0.000001)) * 1_000_000n);
+  hold(first, 5); hold(second, 5); hold(poor, 0.05); hold(sybil, 5); hold(small, 0.12);
+  const round = 1_000_000, put = (r: number, w: string, score: number, ip: string) => db.q("insert into entries(round,ends,wallet,name,score,seed,flaps,ip) values($1,now()-interval '10 minutes',$2,'PIG',$3,1,'[]',$4)", [r, w, score, ip]);
+  await put(round, poor, 99, "p"); await put(round, first, 50, "x"); await put(round, second, 40, "x"); await put(round, sybil, 30, "x"); await put(round, small, 20, "y");
+  lamports.set(key, 1_003_000_000n);
+  const before = sent;
+  await S.settleSeason();
+  assert.equal(sent, before + 1);
+  assert.equal(bal(first), 300_000_000n); assert.equal(bal(second), 200_000_000n);
+  assert.equal(bal(poor), 0n, "too few coins"); assert.equal(bal(sybil), 0n, "third wallet on one connection");
+  assert.equal(bal(small), 120_000_000n, "14% would be 0.14, but it only holds 0.12");
+  await S.settleSeason(); await S.settleSeason();
+  assert.equal(sent, before + 1, "a round pays once");
+  const [r] = await db.q("select status, jsonb_array_length(winners) n from rounds where round=$1", [round]);
+  assert.deepEqual(r, { status: "paid", n: 3 });
+
+  // The next round goes quiet mid-payment. Nothing else is sent until it is known to have expired.
+  await db.q("update rounds set settled_at=now()-interval '1 hour'"); await put(round + 1, first, 10, "x");
+  mode = "lost";
+  await S.settleSeason();
+  mode = "ok";
+  assert.equal(bal(first), 300_000_000n);
+  height += 500; await S.settleSeason(); await S.settleSeason();
+  assert.ok(bal(first) > 300_000_000n); assert.equal(sent, before + 2);
+
+  // A thin pot carries over.
+  await db.q("update rounds set settled_at=now()-interval '1 hour'"); await put(round + 2, first, 10, "x"); lamports.set(key, 20_000_000n);
+  await S.settleSeason();
+  assert.equal((await db.q("select status from rounds where round=$1", [round + 2]))[0].status, "rolled"); assert.equal(sent, before + 2);
+});
+test("season sign-in needs the wallet's own signature, and a changed token is refused", async () => {
+  const S = await import("../server/season"), k = Keypair.generate(), wallet = k.publicKey.toBase58(), time = Date.now();
+  const sign = (t: string) => bs58.encode(nacl.sign.detached(new TextEncoder().encode(t), k.secretKey));
+  const { token } = S.signIn({ wallet, time, signature: sign(S.signInText(wallet, time)) });
+  assert.equal(S.walletOf(token), wallet);
+  assert.equal(S.walletOf(token.replace(wallet, Keypair.generate().publicKey.toBase58())), null);
+  assert.equal(S.walletOf(token + "x"), null); assert.equal(S.walletOf(undefined), null);
+  assert.throws(() => S.signIn({ wallet, time, signature: sign("something else") }), /does not match/);
+  assert.throws(() => S.signIn({ wallet, time: time - 600_000, signature: sign(S.signInText(wallet, time - 600_000)) }), /expired/);
+  const w = await S.enter(wallet, { name: "PIG", score: 12, coins: 3, seed: 5, flaps: [1], ip: "1.1.1.1" });
+  assert.equal(w.place, 1); assert.equal(w.holds, false);
+  await S.enter(wallet, { name: "PIG", score: 4, coins: 0, seed: 6, flaps: [2], ip: "1.1.1.1" });
+  assert.equal((await S.seasonState()).board[0].score, 12, "only the best run counts");
 });

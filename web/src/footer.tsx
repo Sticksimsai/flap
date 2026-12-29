@@ -13,7 +13,7 @@ export function Footer({ status, beat }: { status: any; beat: number }) {
           <Link to="/launch" className="btn">Launch a coin</Link>
           {status && <Link to="/setup" className={`fstate ${status.ready ? "on" : ""}`}><i />{status.sample ? "Preview with sample coins" : status.ready ? "Launches are open" : "Launches aren't open yet"}</Link>}
         </div>
-        <nav aria-label="Site"><h3>Flappy</h3><Link to="/">Coins</Link><Link to="/launch">Launch</Link><Link to="/vaults">Vaults</Link><Link to="/play">Fly the pig</Link><Link to="/setup">Status</Link></nav>
+        <nav aria-label="Site"><h3>Flappy</h3><Link to="/">Coins</Link><Link to="/launch">Launch</Link><Link to="/season">Season pot</Link><Link to="/vaults">Vaults</Link><Link to="/play">Fly the pig</Link><Link to="/setup">Status</Link></nav>
         <nav aria-label="Docs"><h3>Docs</h3><Link to="/docs">How it works</Link><Link to="/docs#fee">Rates and fees</Link><Link to="/docs#trust">Who holds the money</Link><Link to="/docs#draw">Check a draw</Link></nav>
         <nav aria-label="Source"><h3>Source</h3><Link to="/docs#fork">Forked from Flap</Link><a href="https://github.com/Sticksimsai/flap" {...out}>Our code</a><a href="https://github.com/nzenov/FlapVaultExample" {...out}>Flap's example vault</a><a href="https://flap.sh" {...out}>flap.sh</a></nav>
       </div>

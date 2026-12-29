@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Keypair, VersionedTransaction, type PublicKey } from "@solana/web3.js";
 import { config, platformFee, platformProblem } from "./config.js";
 import { q, tx as dbTx } from "./db.js";
-import { keeper, mintKey, vaultKey } from "./keys.js";
+import { keeper, mintKey, routeWallet, vaultKey } from "./keys.js";
 import { mintSigner, stock, takeMint } from "./vanity.js";
 import { checkAllocation, isAddress, lowestTax, platformShare, toShareholders, type Allocation, type Shareholder } from "../shared/routes.js";
 import {
@@ -91,6 +91,7 @@ export async function prepareLaunch(input: LaunchInput) {
   const picture = readImage(input.image);
 
   const { pair, resolved } = await resolvePair(input.pair).catch((e) => { throw new Problem(`Pump.fun will not pair with that token: ${e.message}`); });
+  if (input.allocation.vaultBps > 0 && input.allocation.vault?.template === "season" && pair.kind !== "sol") throw new Problem("The Season vault only works on SOL pairs for now.");
   const g = await global();
   let taxBps: number | null = null;
   if (pair.kind === "custom") {
@@ -109,7 +110,7 @@ export async function prepareLaunch(input: LaunchInput) {
   const user = pk(input.wallet), quote = pk(pair.mint), quoteProgram = pk(pair.program);
   let shares: Shareholder[];
   try {
-    shares = toShareholders(input.allocation, (k) => vaultKey(mint.toBase58(), k).publicKey.toBase58(),
+    shares = toShareholders(input.allocation, routeWallet(mint.toBase58(), input.allocation.vault?.template),
       cut(taxBps));
   } catch (e: any) { throw new Problem(e.message); }
 

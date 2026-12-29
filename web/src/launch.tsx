@@ -26,7 +26,7 @@ export function Launch({ status }: { status: any }) {
   const [f, setF] = useState({ name: "", symbol: "", description: "", x: "", telegram: "", website: "", buy: "" });
   const [image, setImage] = useState(""), [pair, setPair] = useState<any>(null), [custom, setCustom] = useState(""), [tax, setTax] = useState("1");
   const [shares, setShares] = useState<Shares>({ wallet: 2000, burn: 4000, holders: 4000, liquidity: 0, vault: 0 });
-  const [wallet, setWallet] = useState(""), [minHold, setMinHold] = useState("100000"), [tpl, setTpl] = useState("giveaway"), [rows, setRows] = useState<Params[]>([blank("giveaway")]);
+  const [wallet, setWallet] = useState(""), [minHold, setMinHold] = useState("100000"), [tpl, setTpl] = useState("season"), [rows, setRows] = useState<Params[]>([blank("season")]);
   const [error, setError] = useState(""), [steps, setSteps] = useState<Step[] | null>(null), [mint, setMint] = useState("");
   const p = pair ?? pairs?.[0], busy = steps?.some((s) => s.state === "now") ?? false;
   const max = (status?.tax?.max ?? 100) / 100, fee = { tradeBps: status?.platformBps ?? 0, setRateShareBps: status?.platformSolBps ?? 0 };
@@ -119,7 +119,7 @@ export function Launch({ status }: { status: any }) {
           {shares.vault > 0 && <div className="vaultbox frame">
             <h3>Vault template</h3>
             <div className="chips">{TEMPLATES.map((x) => <button type="button" key={x.id} aria-pressed={tpl === x.id} onClick={() => { setTpl(x.id); setRows([blank(x.id)]); }}>{x.name}</button>)}</div>
-            <div className="vtop"><VaultScene id={tpl} key={tpl} /><p>{t.detail}</p></div>
+            <div className="vtop"><VaultScene id={tpl} key={tpl} /><p>{t.detail}{tpl === "season" && <> <Link to="/season">See the pot</Link></>}{tpl === "season" && p && p.kind !== "sol" && <b className="err"> Pick SOL as the pair to use it.</b>}</p></div>
             {rows.map((r, i) => <div className="vrow" key={i}><VaultFields fields={t.fields} row={r} unit={`In ${p?.symbol ?? "the pair token"}`} set={(v) => setRows(rows.map((o, j) => (j === i ? v : o)))} />{t.repeats && rows.length > 1 && <button type="button" className="link" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</button>}</div>)}
             {t.repeats && rows.length < 8 && <button type="button" className="btn ghost" onClick={() => setRows([...rows, blank(tpl)])}>Add a wallet</button>}
           </div>}

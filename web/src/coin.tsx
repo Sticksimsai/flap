@@ -84,7 +84,7 @@ function VaultPanel({ c, ready, reload }: { c: any; ready: boolean; reload: () =
   return (
     <div className="panel frame">
       <VaultScene id={t.id} /><h2>{t.name} vault</h2><p>{t.summary}</p>
-      {t.id === "split" ? <ul className="plain">{c.alloc.vault.rows.map((r: any) => <li key={r.wallet}><span className="mono">{short(r.wallet)}</span><b>{r.share}%</b></li>)}</ul> : <p className="figure">{bal}<small>In the vault</small></p>}
+      {t.id === "season" ? <Link to="/season" className="btn big">See the season pot</Link> : t.id === "split" ? <ul className="plain">{c.alloc.vault.rows.map((r: any) => <li key={r.wallet}><span className="mono">{short(r.wallet)}</span><b>{r.share}%</b></li>)}</ul> : <p className="figure">{bal}<small>In the vault</small></p>}
       {t.id === "giveaway" && <>
         <p>Up to {row.maxReward} {c.quote_symbol} each, once per wallet. You need {Number(row.minHold).toLocaleString("en")} ${c.symbol}.</p>
         <button className="btn big" disabled={busy || !ready || wait > 0} onClick={claim}>{wait > 0 ? `Next claim in ${left(wait)}` : busy ? "Claiming" : account ? "Claim" : "Connect wallet to claim"}</button>

@@ -68,3 +68,16 @@ function base58(u: Uint8Array) {
   for (const x of u) { if (x) break; s = "1" + s; }
   return s;
 }
+
+/* The season sign-in: one signature a week, kept in this browser. */
+const KEY = "flappy:season";
+export function seasonToken(): string | null {
+  try { const t = JSON.parse(localStorage.getItem(KEY) ?? "null"); return t && t.wallet === state.account?.address && t.until > Date.now() + 60_000 ? t.token : null; } catch { return null; }
+}
+export async function seasonSignIn(host: string, send: (body: unknown) => Promise<{ token: string; until: number }>): Promise<string> {
+  const wallet = need().account.address, time = Date.now();
+  const signature = await signMessage(`Play for the season pot on Flappy\nSite: ${host}\nWallet: ${wallet}\nTime: ${time}\n\nThis only proves the wallet is yours. It can't move anything.`);
+  const { token, until } = await send({ wallet, time, signature });
+  try { localStorage.setItem(KEY, JSON.stringify({ token, until, wallet })); } catch { /* private window */ }
+  return token;
+}

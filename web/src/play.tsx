@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, ago } from "./lib";
+import { api, ago, left, short, units } from "./lib";
+import { WalletDialog, askWallet } from "./main";
+import { RoundBoard, useNow, useSeason } from "./season";
+import { seasonSignIn, seasonToken, useWallet } from "./wallet";
 import { MARK, SHADE, type Put } from "./pixels";
 import { COIN, FLOOR, PIG_X, TALL, TICKS, coinX, gateWidth, initials, newGame, step, type Game } from "../../shared/game";
 
@@ -67,13 +70,13 @@ function draw(ctx: CanvasRenderingContext2D, put: Put, cols: number, rows: numbe
   pig(put, PIG_X + sx, Math.round(phase === "ready" ? 58 + (f % 40 < 20 ? 0 : 1) : Math.min(g.y, FLOOR - 13)), phase === "ready" ? f % 24 - 12 : fx.wing, phase === "over");
 }
 
-function Board({ data, mine }: { data: any; mine: { name: string; score: number } | null }) {
-  const [when, setWhen] = useState<"today" | "all">("today"), rows: any[] = data?.[when] ?? [];
+function Board({ data, mine, season, me }: { data: any; mine: { name: string; score: number } | null; season: any; me?: string }) {
+  const [when, setWhen] = useState<"pot" | "today" | "all">("pot"), rows: any[] = data?.[when] ?? [];
   return (
     <div className="scores">
       <h2>High scores</h2>
-      <div className="tabs wide" role="group" aria-label="Period"><button type="button" aria-pressed={when === "today"} onClick={() => setWhen("today")}>Today</button><button type="button" aria-pressed={when === "all"} onClick={() => setWhen("all")}>All time</button></div>
-      {rows.length ? <ol>{rows.map((r, i) => <li key={r.name} className={mine?.name === r.name ? "me" : ""}><i>{i + 1}</i><b>{r.name}</b><time>{ago(r.at)}</time><strong>{r.score}</strong></li>)}</ol>
+      <div className="tabs wide" role="group" aria-label="Period"><button type="button" aria-pressed={when === "pot"} onClick={() => setWhen("pot")}>Pot</button><button type="button" aria-pressed={when === "today"} onClick={() => setWhen("today")}>Today</button><button type="button" aria-pressed={when === "all"} onClick={() => setWhen("all")}>All time</button></div>
+      {when === "pot" ? <RoundBoard s={season} me={me} /> : rows.length ? <ol>{rows.map((r, i) => <li key={r.name} className={mine?.name === r.name ? "me" : ""}><i>{i + 1}</i><b>{r.name}</b><time>{ago(r.at)}</time><strong>{r.score}</strong></li>)}</ol>
         : <p className="muted">{!data ? "Loading scores" : data.off ? "Scores can't be loaded right now. You can still play." : when === "today" ? "Nobody has scored in the last 24 hours. Easy first place." : "No scores yet. Easy first place."}</p>}
     </div>
   );
@@ -86,6 +89,7 @@ export function Play({ missing = false }: { missing?: boolean }) {
   const [phase, setPhase] = useState<Phase>("ready"), [score, setScore] = useState(0), [best, setBest] = useState(() => Number(mem.get("pig-best")) || 0);
   const [caught, setCaught] = useState<Face[]>([]), haul = useRef<Face[]>([]);
   const [name, setName] = useState(() => mem.get("pig-name")), [board, setBoard] = useState<any>(null), [saved, setSaved] = useState<any>(null), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const { account } = useWallet(), { data: season, reload: reloadSeason } = useSeason(), clock = useNow(), [signed, setSigned] = useState(0), token = signed >= 0 ? seasonToken() : null;
   fx.current.missing = missing;
   const go = (p: Phase) => { now.current = p; setPhase(p); };
   const fetchRun = useCallback(() => { run.current = null; void api("/game/start", {}).then((r) => { run.current = r; }, () => {}); }, []);
@@ -187,12 +191,19 @@ export function Play({ missing = false }: { missing?: boolean }) {
     return () => { cancelAnimationFrame(raf); watch.disconnect(); };
   }, []);
 
+  /** Ties this browser's scores to a wallet, so they count for the pot. */
+  const joinPot = async () => {
+    if (!account) return askWallet();
+    setError("");
+    try { await seasonSignIn(season.host, (b) => api("/season/signin", b)); setSigned((n) => n + 1); }
+    catch (err: any) { setError(/reject|denied|cancel/i.test(err.message) ? "You cancelled in your wallet. You can still save without the pot." : err.message); }
+  };
   const save = async (e: FormEvent) => {
     e.preventDefault();
     const n = initials(name);
     if (!n) return setError("Use three letters or numbers. If you did, try different ones.");
     setBusy(true); setError("");
-    try { const r = await api("/game/score", { id: used.current!.id, name: n, flaps: flaps.current }); setSaved(r); setBoard(r); mem.set("pig-name", n); open.current = false; }
+    try { const r = await api("/game/score", { id: used.current!.id, name: n, flaps: flaps.current, token: seasonToken() ?? undefined }); setSaved(r); setBoard(r); reloadSeason(); mem.set("pig-name", n); open.current = false; }
     catch (err: any) { setError(err.message); if (/expired|add up/.test(err.message)) used.current = null; }
     finally { setBusy(false); }
   };
@@ -200,7 +211,7 @@ export function Play({ missing = false }: { missing?: boolean }) {
   const share = `https://x.com/intent/post?text=${encodeURIComponent(`I got ${score} flying a pig through candles on Flappy. Beat it.`)}&url=${encodeURIComponent("https://flappy.tools/play")}`;
   const tops: any[] = board?.all ?? [], touch = matchMedia("(pointer: coarse)").matches;
   const onPress = (e: PointerEvent<HTMLElement>) => {
-    if ((e.target as HTMLElement).closest("a,button,.crash")) return;
+    if ((e.target as HTMLElement).closest("a,button,.crash,dialog")) return;
     e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); tap();
   };
   return (
@@ -213,20 +224,24 @@ export function Play({ missing = false }: { missing?: boolean }) {
       {phase === "ready" && <div className="cue">
         <h1>{missing ? "This page flew away" : "Fly the pig"}</h1>
         <button type="button" onClick={begin}>{touch ? "Tap anywhere to fly the pig" : "Press space to fly the pig"}</button>
+        {season && Number(season.pot) > 0 && <p className="prize"><span><b>{units(season.pot, 9)} SOL</b> pot, split by the top 10 in {left(season.end - clock)}</span> <Link to="/season">How to win it</Link></p>}
         <p>{tops.length ? tops.slice(0, 5).map((r, n) => <span key={r.name}>{n + 1}. {r.name} <b>{r.score}</b></span>) : board && !board.off ? "No scores yet. Easy first place." : " "}</p>
       </div>}
       {phase === "over" && <div className="crash frame"><div className="crashin">
         <div className="result" role="status">
-          <h2>{saved ? `Number ${saved.rank} of all time` : score > 0 && score >= best ? "Your best yet" : "Crashed"}</h2>
+          <h2>{saved?.pot ? `Number ${saved.pot.place} this round` : saved ? `Number ${saved.rank} of all time` : score > 0 && score >= best ? "Your best yet" : "Crashed"}</h2>
           <p className="ends"><span><b>{score}</b>Score</span><span><b>{best}</b>Your best</span></p>
+          {canSave && season && (token ? <p className="inpot">Counts for the pot as <span className="mono">{short(account.address)}</span></p> : <button type="button" className="btn ghost" onClick={joinPot}>{account ? "Sign in to play for the pot" : "Connect a wallet to play for the pot"}</button>)}
+          {saved?.pot && <p className="inpot">{saved.pot.holds ? "You hold enough to be paid if you stay in the top 10. Keep your coins until the round ends." : `To be paid, hold ${saved.pot.need} SOL worth of the coins feeding the pot when the round ends.`} <Link to="/season">See them</Link></p>}
           {canSave ? <form onSubmit={save}><label>Your initials<input value={name} maxLength={3} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="PIG" onChange={(e) => setName(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} /></label><button className="btn" disabled={busy || name.length !== 3}>{busy ? "Saving" : "Save score"}</button></form>
             : score > 0 && !saved && !error && <p className="fine">Scores can't be saved right now.</p>}
           {caught.length > 0 && <div className="caught"><h3>Coins you caught</h3><p>{caught.slice(0, 12).map((c) => <Link key={c.mint} to={`/coin/${c.mint}`} title={c.symbol}><img src={c.image} alt="" /><span>${c.symbol}</span></Link>)}</p></div>}
           {error && <p className="err" role="alert">{error}</p>}
           <div className="row"><button type="button" className={`btn ${canSave ? "ghost" : ""}`} onClick={begin}>Play again</button>{score > 0 && <a className="btn ghost" href={share} target="_blank" rel="noreferrer">Post on X</a>}</div>
         </div>
-        <Board data={board} mine={saved} />
+        <Board data={board} mine={saved} season={season} me={account?.address} />
       </div></div>}
+      <WalletDialog />
     </main>
   );
 }

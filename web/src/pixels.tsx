@@ -218,6 +218,14 @@ export const ForkScene = () => <Pixels className="forkpix" cell={4} label="Flap'
   const bob = f % 12 < 6 ? 0 : 1;
   MARK.forEach((row, y) => [...row].forEach((k, q) => k !== "." && put(end + 2 + q, low - 7 + y + bob, k === "#" ? 3 : Number(k))));
 }} />;
+/** A podium with a pig on top, and coins dropping into it from every side. */
+SCENES.season = (put, c, r, f) => {
+  const w = Math.floor(c / 5), x = Math.floor(c / 2 - w * 1.5), tall = [Math.floor(r * 0.3), Math.floor(r * 0.42), Math.floor(r * 0.2)];
+  for (let i = 0; i < 9; i++) { const t = (f * 0.9 + i * 23) % (r + 14); put((i * 41) % c, t - 7, i % 3 ? 3 : 4, 2, 2); }
+  tall.forEach((h, i) => { put(x + i * w, r - h, i === 1 ? 4 : 3, w - 1, h); put(x + i * w, r - h, 5, w - 1, 1); for (let y = r - h + 3; y < r; y += 4) for (let q = (y >> 2) & 1 ? 1 : 3; q < w - 2; q += 4) put(x + i * w + q, y, 2); });
+  const bob = f % 24 < 12 ? 0 : 1;
+  MARK.forEach((row, j) => [...row].forEach((k, i) => { if (k !== "." && k !== "#") put(x + w + (w >> 1) - 9 + i, r - tall[1] - 15 + j - bob, Number(k)); }));
+};
 export const VaultScene = ({ id }: { id: string }) => <Pixels className="vaultpix" cell={4} scene={SCENES[id] ?? SCENES.split} />;
 
 /* ---------- the footer: a pig banking coins in its own name ---------- */

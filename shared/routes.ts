@@ -40,6 +40,16 @@ export type Template = {
 
 export const TEMPLATES: Template[] = [
   {
+    id: "season",
+    name: "Season",
+    summary: "Feeds one pot shared by the whole launchpad. The best pilots win it every few hours.",
+    detail: "Every coin with this vault pays into the same pot. When a round ends, the 10 best scores in Fly the pig split it, but only wallets holding these coins can be paid. SOL pairs only.",
+    repeats: false,
+    direct: false,
+    claimable: false,
+    fields: [],
+  },
+  {
     id: "split",
     name: "Split",
     summary: "Shares the tax between several wallets.",

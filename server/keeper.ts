@@ -13,6 +13,7 @@ import { q, tx, takeKeeperLock } from "./db.js";
 import { keeper, vaultKey } from "./keys.js";
 import { pickWinner, shareOut } from "./payouts.js";
 import { clearDrafts, settleLaunch } from "./launch.js";
+import { settleSeason } from "./season.js";
 import { ensureTable } from "./setup.js";
 import {
   COIN_DECIMALS, TOKEN_2022_PROGRAM_ID, WALLET_RENT, ammSdk, amm, big, bn, build, coinAta, connection, dex, holders, isSol, market, outcome,
@@ -327,6 +328,8 @@ export async function tick() {
     await settleLaunch(c.mint).catch((e) => log("settle", c.mint, e.message));
   await clearDrafts();
   await ensureTable().catch((e) => log("lookup table", e.message));
+
+  await settleSeason().catch((e) => log("season", e.message));
 
   const coins = (await q("select * from coins where status='live' and not sample order by launched_at desc")) as Coin[];
   if (!coins.length) return;

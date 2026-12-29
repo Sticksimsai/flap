@@ -21,6 +21,7 @@ export async function answer(path: string, body?: unknown): Promise<any> {
   if (body !== undefined) throw new Error("This is a design preview, so nothing is sent.");
   const [p, qs] = path.split("?"), q = new URLSearchParams(qs);
   if (p === "/status") return db.status;
+  if (p === "/season") { const now = Date.now(), len = 3 * 3600_000, start = Math.floor(now / len) * len; return { host: "flappy.tools", number: 1, seasonEnds: start + 6 * 86400_000, start, end: start + len, hours: 3, need: 0.1, leastPot: "50000000", prizes: [30, 20, 14, 10, 8, 6, 4, 3, 3, 2], paying: true, pot: "1840000000", wallet: null, board: [], rounds: [], earners: [], coins: [] }; }
   if (p === "/pairs") return db.pairs;
   if (p === "/live") return live;
   if (p === "/coins") {

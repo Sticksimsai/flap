@@ -11,4 +11,11 @@ function derive(label: string): Keypair {
 }
 export const keeper = () => derive("keeper");
 export const mintKey = (launchId: string) => derive(`mint/${launchId}`);
+/** One wallet for the whole launchpad's season pot. */
+export const seasonKey = () => derive("season");
+/** Signs season sign-ins. Its own label, so it has nothing to do with any wallet. */
+export const sessionSecret = () => Buffer.from(hkdfSync("sha256", config.masterSeed, "flappy/v1", "session", 32));
+/** Where a route's share is paid. Season shares from every coin meet in one wallet. */
+export const routeWallet = (mint: string, template: string | undefined) => (kind: RouteKind) =>
+  (kind === "vault" && template === "season" ? seasonKey() : vaultKey(mint, kind)).publicKey.toBase58();
 export const vaultKey = (mint: string, kind: RouteKind) => derive(`vault/${mint}/${kind}`);

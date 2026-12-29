@@ -19,6 +19,13 @@ export const config = {
   vanityStock: num(env.VANITY_STOCK, 40),
   /** Share of one CPU core the finder may use. */
   vanityPercent: Math.max(1, Math.min(100, num(env.VANITY_PERCENT, 20))),
+  /** Hours in a season round, and what a pilot has to hold, in SOL, to be paid. */
+  seasonHours: Math.max(1, Math.min(24, Math.round(num(env.SEASON_HOURS, 3)))),
+  seasonMinSol: Math.max(0.01, num(env.SEASON_MIN_SOL, 0.1)),
+  /** "off" pauses season payouts. The pot keeps filling. */
+  seasonOn: env.SEASON !== "off",
+  /** Wallets that can't be paid from the season pot, separated by commas. */
+  seasonBlock: new Set((env.SEASON_BLOCK || "").split(",").map((s) => s.trim()).filter(Boolean)),
   keeperEvery: Math.max(30, num(env.KEEPER_SECONDS, 60)) * 1000,
   keeperOn: env.KEEPER !== "off",
   /** Fills the board with made-up coins, marked as samples. For local previews only. */

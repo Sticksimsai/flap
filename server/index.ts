@@ -12,6 +12,7 @@ import { COIN_DECIMALS, build, cached, forget, global, pairs, pendingTax, pk, re
 import { isAddress, type RouteKind } from "../shared/routes.js";
 import { checklist } from "./setup.js";
 import { keepStocked, stock, stopFinder } from "./vanity.js";
+import { seasonState, signIn } from "./season.js";
 import { boards, saveRun, startRun } from "./scores.js";
 import { moveSamples, seedSamples } from "./sample.js";
 
@@ -83,7 +84,7 @@ app.get("/api/coins/:mint", run(async (req) => {
 }));
 async function vaultState(c: Coin) {
   const kinds = [...new Set(c.shares.map((s) => s.route))].filter((r): r is RouteKind => ["burn", "holders", "liquidity", "vault"].includes(r));
-  const custody = kinds.filter((k) => !(k === "vault" && c.alloc.vault?.template === "split"));
+  const custody = kinds.filter((k) => !(k === "vault" && ["split", "season"].includes(c.alloc.vault?.template)));
   const [draw] = await q("select id,slot::text from draws where mint=$1 and winner is null order by id desc limit 1", [c.mint]);
   if (c.sample || !chainReady()) return { pending: c.sample ? "184000000" : "0", balances: c.sample ? Object.fromEntries(custody.map((k, i) => [k, String(61000000 * (i + 1))])) : {}, wallets: {}, nextClaim: 0, nextDraw: c.next_draw, drawSlot: draw?.slot ?? null };
   return cached(`vault/${c.mint}`, 15_000, async () => ({
@@ -147,7 +148,10 @@ app.post("/api/claim", limit("claim", 10, 60), run(async (req) => {
 
 app.post("/api/game/start", limit("play", 40, 60), run(async () => startRun()));
 app.get("/api/game/scores", limit("scores", 60, 60), run(async () => cached("scores", 3000, boards)));
-app.post("/api/game/score", limit("score", 20, 60), run(async (req) => { const r = await saveRun(req.body); forget("scores"); return r; }));
+app.post("/api/game/score", limit("score", 20, 60), run(async (req) => { const r = await saveRun(req.body, req.ip); forget("scores"); return r; }));
+
+app.get("/api/season", limit("season", 120, 60), run(async () => seasonState()));
+app.post("/api/season/signin", limit("signin", 20, 60), run(async (req) => { if (config.masterSeed.length < 32) throw new Problem("Seasons aren't open yet.", 503); return signIn(req.body); }));
 
 app.get("/i/:id", run(async (req, res) => {
   const [m] = await q("select mime,bytes from media where id=$1", [req.params.id]);
@@ -166,7 +170,7 @@ if (existsSync(dist)) {
   app.use(express.static(dist, { index: false, maxAge: "1h" }));
   const html = readFileSync(resolve(dist, "index.html"), "utf8");
   // Pages that don't exist still get the site, which shows the game, but with an honest status.
-  const real = /^\/(launch|vaults|setup|docs|play|coin\/[^/]+)?\/?$/;
+  const real = /^\/(launch|vaults|season|setup|docs|play|coin\/[^/]+)?\/?$/;
   app.get(/.*/, (req, r) => void r.status(real.test(req.path) ? 200 : 404).type("html").send(html));
 }
 app.use((e: any, _q: Request, res: Response, _n: NextFunction) => {
