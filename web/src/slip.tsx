@@ -39,25 +39,22 @@ export function flip(s: Shares, k: Cut): Shares {
 }
 
 const TRADES: [string, number][] = [["Buy", 12.4], ["Sell", 3.1], ["Buy", 40], ["Buy", 0.8], ["Sell", 7.6]];
-export function Machine({ shares, setShares, hot }: { shares: Shares; setShares: (s: Shares) => void; hot: Cut | null }) {
-  const m = useMemo(machine, []);
-  const live = useRef(shares), [n, setN] = useState(0);
+/** `hot` is the route the pig is serving, or null while it takes in the next trade. */
+export function Machine({ shares, setShares, hot, visit }: { shares: Shares; setShares: (s: Shares) => void; hot: Cut | null; visit: (k: Cut) => void }) {
+  const m = useMemo(machine, []), live = useRef(shares), [n, setN] = useState(0), first = useRef(true);
   live.current = shares;
   const scene = useMemo(() => machineScene(m, () => live.current), [m]);
-  useEffect(() => {
-    feed(m, 12);
-    const t = setInterval(() => { if (!document.hidden) setN((x) => x + 1); }, 2600);
-    return () => clearInterval(t);
-  }, [m]);
-  useEffect(() => { if (n) feed(m, 6 + Math.round(Math.sqrt(TRADES[n % TRADES.length][1]) * 3)); }, [n, m]);
-  useReceipts(useCallback(() => feed(m, 5), [m]));
-  const [side, size] = TRADES[n % TRADES.length];
+  const [side, size] = TRADES[n % TRADES.length], tax = size / 100;
+  useEffect(() => { m.next = hot; if (hot) return; if (first.current) first.current = false; else setN((x) => x + 1); }, [hot, m]);
+  useEffect(() => { m.tax = tax; feed(m, 3 + Math.round(Math.sqrt(size))); }, [n, m]);
+  useReceipts(useCallback(() => feed(m, 2), [m]));
   return (
     <div className="machine frame">
-      <p className="intake" key={n}><span>Example</span>{side} {size} SOL<b>Tax {(size / 100).toFixed(3)} SOL</b></p>
-      <Pixels scene={scene} cell={4} className="machinepix" label="Tax from a trade dropping into a splitter and out to the routes that are switched on" />
+      <p className="intake" key={n}><span>Example</span>{side} {size} SOL<b>Tax {tax.toFixed(3)} SOL</b></p>
+      <Pixels scene={scene} cell={4} className="machinepix" label="The Flappy pig catches the tax from a trade, then flies each route its share" />
       <div className="bins" role="group" aria-label="Switch routes on and off">
-        {CUTS.map((c) => <button key={c.key} type="button" className={hot === c.key ? "hot" : ""} aria-pressed={shares[c.key] > 0} onClick={() => { setShares(flip(shares, c.key)); feed(m, 6); }}><i className="led" />{c.name}<b>{shares[c.key] ? pct(shares[c.key]) : "Off"}</b></button>)}
+        {CUTS.map((c) => <button key={c.key} type="button" className={hot === c.key ? "hot" : ""} aria-pressed={shares[c.key] > 0} onClick={() => { const next = flip(shares, c.key); setShares(next); if (next[c.key]) visit(c.key); }}>
+          <span><i className="led" />{c.name}</span><b>{shares[c.key] ? pct(shares[c.key]) : "Off"}</b><small>{shares[c.key] ? `${((tax * shares[c.key]) / 10_000).toFixed(3)}` : "–"}{shares[c.key] > 0 && <i> SOL</i>}</small></button>)}
       </div>
     </div>
   );

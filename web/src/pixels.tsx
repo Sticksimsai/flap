@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Cut } from "./lib";
+import { PIG, PIG_MID } from "./pig";
 
 /** Shades from black to white, all in one green. Scenes only ever paint with these. */
 export const SHADE = ["#050805", "#0b2114", "#0d4a26", "#0fa34a", "#1dff7a", "#d9ffe6"];
@@ -64,7 +65,7 @@ function hit(k: Cut, b: Bin) {
   if (k === "wallet") b.level += 0.05;
   if (k === "liquidity") { b.wave = Math.min(1.6, b.wave + 0.5); b.level += 0.025; }
   if (k === "vault") { b.spin += 1; b.level += 0.034; }
-  if (k === "holders") for (let i = 0; i < 3; i++) b.cells[Math.floor(Math.random() * b.cells.length)] = 1;
+  if (k === "holders") for (let i = 0; i < 3; i++) b.cells[Math.floor(Math.random() * 25)] = 1;
 }
 function drawBin(k: Cut, b: Bin, put: Put, x0: number, y0: number, w: number, h: number, f: number, on: boolean) {
   for (let i = 0; i < w; i += on ? 1 : 3) { put(x0 + i, y0 + h - 1, on ? 3 : 1); }
@@ -76,39 +77,51 @@ function drawBin(k: Cut, b: Bin, put: Put, x0: number, y0: number, w: number, h:
     const fh = ih + 1;
     if (!b.fire || b.fw !== iw || b.fire.length !== iw * fh) { b.fire = new Uint8Array(iw * fh); b.fw = iw; }
     b.heat = Math.max(0.34, b.heat - 0.02);
-    for (let x = 0; x < iw; x++) b.fire[(fh - 1) * iw + x] = Math.random() < 0.55 + b.heat * 0.45 ? 14 + b.heat * 18 : 4;
+    for (let x = 0; x < iw; x++) { const e = Math.abs((x + 0.5) / iw - 0.5) * 2; b.fire[(fh - 1) * iw + x] = Math.random() < 0.6 + b.heat * 0.4 ? (15 + b.heat * 20) * (1 - e * e * 0.72) : 5; }
     for (let y = 0; y < fh - 1; y++) for (let x = 0; x < iw; x++) {
       const v = b.fire[(y + 1) * iw + Math.max(0, Math.min(iw - 1, x + Math.floor(Math.random() * 3) - 1))];
       b.fire[y * iw + x] = Math.max(0, v - Math.floor(Math.random() * 2.35));
     }
     for (let y = 0; y < fh; y++) for (let x = 0; x < iw; x++) { const v = b.fire[y * iw + x]; if (v > 1) put(ix + x, base - fh + 1 + y, v > 24 ? 5 : v > 13 ? 4 : v > 7 ? 3 : v > 3 ? 2 : 1); }
   } else if (k === "wallet") {
-    // Notes pile up, then the whole stack is lifted out.
-    if (b.level >= 1) { b.lift += 1.6; if (b.lift > h) { b.lift = 0; b.level = 0.05; } }
-    const n = Math.floor(Math.min(1, b.level) * (ih / 4));
-    for (let i = 0; i < n; i++) { const y = base - 2 - i * 4 - b.lift; if (y > y0) { put(ix + 1 + (i % 2), y, 5, iw - 3, 3); put(ix + iw / 2 - 1, y + 1, 2, 2, 1); } }
+    // Coins stack up, then the lot is lifted out.
+    if (b.level >= 1) { b.lift += 1.8; if (b.lift > h) { b.lift = 0; b.level = 0.08; } }
+    const n = Math.max(1, Math.floor((iw + 1) / 8)), cw = Math.floor((iw + 1) / n) - 1, tall = Math.floor((ih - 3) / 3), all = Math.min(1, b.level) * tall * n;
+    for (let j = 0; j < n; j++) {
+      // The middle stacks run a little ahead of the outside ones.
+      const c = Math.min(tall, Math.max(0, Math.round(all / n + [1, 3, 0, 2, 1][j % 5] - 1.4)));
+      for (let i = 0; i < c; i++) { const y = base - 1 - i * 3 - b.lift, x = ix + j * (cw + 1); if (y > y0) { put(x, y, 4, cw, 2); put(x, y, 5, cw - 2, 1); put(x + cw - 1, y + 1, 3); } }
+    }
   } else if (k === "liquidity") {
     b.wave *= 0.965; if (b.level > 0.84) b.level = 0.84; b.level = Math.max(0.3, b.level - 0.0009);
     for (let x = 0; x < iw; x++) {
       const top = Math.round(base - ih * b.level + Math.sin(x * 0.42 + f * 0.22) * (0.8 + b.wave * 2) + Math.sin(x * 0.19 - f * 0.13) * 0.9);
       for (let y = Math.max(y0 + 1, top); y <= base; y++) { const d = y - top; put(ix + x, y, d === 0 ? 5 : d < 3 ? 4 : DITHER[y & 1][x & 1] < 4 - d / 5 ? 3 : 2); }
     }
+    // Bubbles, and somebody who lives in there.
+    const surf = base - ih * b.level;
+    for (let q = 0; q < 4; q++) { const y = base - ((f * (0.35 + q * 0.09) + q * 11) % (ih * b.level)); if (y > surf + 4) put(ix + 2 + ((q * 7 + Math.round(Math.sin(f * 0.1 + q))) % Math.max(1, iw - 4)), y, 4, 1 + (q & 1), 1 + (q & 1)); }
+    const run = Math.max(1, iw - 7), t = (f * 0.3) % (run * 2), right = t < run, x = ix + Math.round(right ? t : run * 2 - t), y = Math.round(base - ih * b.level * 0.42 + Math.sin(f * 0.09) * 1.5);
+    if (y > surf + 4) { put(x + 1, y, 5, 5, 3); put(right ? x : x + 6, y - 1, 5, 1, 2); put(right ? x : x + 6, y + 2, 5, 1, 2); put(right ? x + 4 : x + 2, y + 1, 0); }
   } else if (k === "holders") {
-    // A crowd of wallets. The ones just paid light up and fade.
-    const step = 5, nx = Math.max(1, Math.floor((iw + 1) / step)), ny = Math.max(1, Math.floor(ih / step)), ox = ix + Math.floor((iw - nx * step + 1) / 2);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const n = (j * nx + i) % b.cells.length, v = b.cells[n], x = ox + i * step, y = base - 4 - j * step;
-      const s = v > 0.75 ? 5 : v > 0.45 ? 4 : v > 0.15 ? 3 : 1;
-      put(x + 1, y, s, 2, 1); put(x, y + 2, s, 4, 2);
+    // A crowd. Whoever was just paid jumps, with the coin over their head.
+    const sx = 6, sy = 10, nx = Math.max(1, Math.floor((iw + 2) / sx)), ny = Math.max(1, Math.floor((ih + 1) / sy)), ox = ix + Math.floor((iw - nx * sx + 2) / 2);
+    for (let j = ny - 1; j >= 0; j--) for (let i = 0; i < nx; i++) {
+      const n = (j * nx + i) % Math.min(b.cells.length, nx * ny), v = b.cells[n], x = ox + i * sx, y = base - 5 - j * sy - (v > 0.45 ? 2 : v > 0.25 ? 1 : 0);
+      const c = v > 0.45 ? 4 : v > 0.2 ? 3 : 2;
+      put(x + 1, y, v > 0.45 ? 5 : 3, 2, 2); put(x, y + 3, c, 4, 3);
+      if (v > 0.5) put(x + 1, y - 3, 5, 2, 2);
     }
     for (let i = 0; i < b.cells.length; i++) b.cells[i] *= 0.955;
   } else {
     // A safe: the dial turns with each deposit and the bolts light as it fills.
     if (b.level >= 1) b.level = 0;
-    const s = Math.min(iw, ih) - 2, sx = ix + Math.floor((iw - s) / 2), sy = base - s, r = s / 2 - 3, cx = sx + s / 2, cy = sy + s / 2;
-    put(sx, sy, 2, s, s); put(sx + 1, sy + 1, 0, s - 2, s - 2);
+    const s = Math.min(iw, ih) - 3, sx = ix + Math.floor((iw - s) / 2), sy = base - s - 1, r = s / 2 - 3, cx = sx + s / 2, cy = sy + s / 2;
+    put(sx + 2, sy + s, 2, 3, 2); put(sx + s - 5, sy + s, 2, 3, 2);
+    put(sx, sy, 3, s, s); put(sx + 1, sy + 1, 1, s - 2, s - 2);
+    for (let q = 0; q < 2; q++) put(sx - 1, sy + (q ? s - 8 : 4), 4, 2, 4);
     b.spin *= 0.95; b.lift += b.spin * 0.16;
-    for (let a = 0; a < 48; a++) { const t = (a / 48) * Math.PI * 2; put(cx + Math.cos(t - Math.PI / 2) * r - 0.5, cy + Math.sin(t - Math.PI / 2) * r - 0.5, a / 48 < b.level ? 4 : 1); }
+    for (let a = 0; a < 48; a++) { const t = (a / 48) * Math.PI * 2; put(cx + Math.cos(t - Math.PI / 2) * r - 0.5, cy + Math.sin(t - Math.PI / 2) * r - 0.5, a / 48 < b.level ? 4 : 2); }
     for (let q = 0; q < 4; q++) { const t = b.lift + (q * Math.PI) / 2; for (let d = 1; d < r - 1; d++) put(cx + Math.cos(t) * d - 0.5, cy + Math.sin(t) * d - 0.5, q ? 3 : 5); }
     put(cx - 1, cy - 1, 5, 2, 2);
   }
@@ -116,46 +129,67 @@ function drawBin(k: Cut, b: Bin, put: Put, x0: number, y0: number, w: number, h:
 
 /* ---------- the splitter on the home page ---------- */
 const KEYS: Cut[] = ["wallet", "burn", "holders", "liquidity", "vault"];
-type Bit = { k: number; x: number; y: number; leg: 0 | 1 | 2 | 3; px: number; py: number; v: number };
-export type MachineState = { bits: Bit[]; bins: Bin[]; flash: number; queue: number };
-export const machine = (): MachineState => ({ bits: [], bins: KEYS.map(bin), flash: 0, queue: 0 });
-/** Drops `n` bits of tax in at the top. */
-export const feed = (m: MachineState, n: number) => { m.queue += n; m.flash = 1; };
+type Coin = { k: number; x: number; y: number; vx: number; vy: number; end: number };
+export type MachineState = { bins: Bin[]; coins: Coin[]; flash: number; queue: number; x: number; job: Cut | null; next: Cut | null; t: number; left: number; tax: number; note: { k: number; text: string; t: number } | null };
+export const machine = (): MachineState => ({ bins: KEYS.map(bin), coins: [], flash: 0, queue: 0, x: -1, job: null, next: null, t: 0, left: 0, tax: 0, note: null });
+/** Drops `n` coins of tax in at the top. The pig catches them next time it is in the middle. */
+export const feed = (m: MachineState, n: number) => { m.queue = Math.min(12, m.queue + n); };
+const DIGITS: Record<string, string[]> = { "0": ["###", "#.#", "#.#", "#.#", "###"], "1": [".#.", "##.", ".#.", ".#.", "###"], "2": ["###", "..#", "###", "#..", "###"], "3": ["###", "..#", ".##", "..#", "###"], "4": ["#.#", "#.#", "###", "..#", "..#"], "5": ["###", "#..", "###", "..#", "###"], "6": ["###", "#..", "###", "#.#", "###"], "7": ["###", "..#", ".#.", ".#.", ".#."], "8": ["###", "#.#", "###", "#.#", "###"], "9": ["###", "#.#", "###", "..#", "###"], "+": ["...", ".#.", "###", ".#.", "..."], ".": [".", ".", ".", ".", "#"] };
+const wide = (t: string) => [...t].reduce((n, c) => n + DIGITS[c][0].length + 1, -1);
+function digits(put: Put, t: string, x: number, y: number, s: number) {
+  for (const c of t) { DIGITS[c].forEach((r, j) => [...r].forEach((q, i) => q === "#" && put(x + i, y + j, s))); x += DIGITS[c][0].length + 1; }
+}
+/** A coin turning as it falls. */
+function coin(put: Put, x: number, y: number, f: number) {
+  const w = [4, 2, 1, 2][(f >> 1) & 3], l = Math.round(x) + ((4 - w) >> 1);
+  if (w === 4) { put(l + 1, y, 5, 2, 4); put(l, y + 1, 5, 4, 2); put(l + 2, y + 1, 3, 1, 2); } else put(l, y, w === 1 ? 4 : 5, w, 4);
+}
+const CLOUDS = [[0.1, 5, 14, 0.05], [0.42, 24, 20, 0.08], [0.7, 11, 16, 0.06], [0.93, 32, 12, 0.1]];
+/** The pig catches the tax in the middle, then carries each route its share. `m.next` says where to go. */
 export const machineScene = (m: MachineState, share: () => Record<Cut, number>): Frame => (put, cols, rows, f) => {
-  const s = share(), n = KEYS.length, mid = Math.floor(cols / 2), slot = cols / n, bw = Math.floor(slot) - 3;
-  const z = cols > 110 ? 2 : 1, markH = MARK.length * z, top = 7, bus = top + markH + 5, binTop = bus + 8, binH = rows - binTop;
+  const s = share(), n = KEYS.length, mid = cols / 2, slot = cols / n, bw = Math.floor(slot) - 3, binTop = Math.max(50, Math.round(rows * 0.5)), binH = rows - binTop;
   const cx = (i: number) => Math.floor(slot * (i + 0.5));
-  m.flash *= 0.9;
-  // Pipes, drawn only to the routes in use.
-  put(mid - 1, 0, 1, 3, top); put(mid - 1, top + markH, 1, 3, bus - top - markH);
-  const on = KEYS.map((k) => s[k] > 0), xs = on.flatMap((o, i) => (o ? [cx(i)] : [])).concat(mid), lo = Math.min(...xs), hi = Math.max(...xs);
-  put(lo - 1, bus, 1, hi - lo + 3, 3);
-  KEYS.forEach((k, i) => { if (s[k] > 0) put(cx(i) - 1, bus, 1, 3, binTop - bus); });
-  // The pig is the machine: tax goes in the top, and it jolts each time a trade lands.
-  const jolt = m.flash > 0.2 ? f % 2 : 0;
-  const up = f % 14 < 7, left = mid - 9 * z;
-  // Two wings, beating faster when there is money coming through.
-  for (const s of [0, 1]) for (let i = 0; i < 9; i++) for (let q = 0; q < 3; q++) {
-    const wx = s ? left + (17 + i) * z : left - i * z, wy = top + jolt + (7 + (up ? -i * 0.75 : i * 0.45) + q * 1.6) * z;
-    if (i < 9 - q * 2) put(wx, wy, q === 0 ? 5 : q === 1 ? 4 : 3, z, Math.ceil(1.6 * z));
+  if (m.x < 0) m.x = mid;
+  if (m.next !== m.job) { m.job = m.next; m.t = 0; m.left = m.job ? Math.max(3, Math.min(11, Math.round(s[m.job] / 550))) : 0; }
+  m.t++; m.flash *= 0.88;
+  for (const [x, y, w, v] of CLOUDS) { const l = ((x * cols - f * v) % (cols + 40) + cols + 40) % (cols + 40) - 24; put(l, y + 3, 1, w, 3); put(l + 3, y, 1, w * 0.5, 3); }
+  const to = m.job ? KEYS.indexOf(m.job) : -1, aim = to < 0 ? mid : Math.max(27, Math.min(cols - 27, cx(to))), was = m.x;
+  m.x += (aim - m.x) * 0.17;
+  const px = Math.round(m.x), py = 3 + (m.flash > 0.45 ? 1 : 0), dash = Math.abs(m.x - was);
+  // Tax falling into the slot on its back.
+  if (!m.job && m.queue > 0 && m.t > 5 && f % 3 === 0) { m.queue--; m.coins.push({ k: -1, x: px - 2, y: -5, vx: 0, vy: 1.6, end: py + 7 }); }
+  // Its share for the route it is over.
+  if (to >= 0 && m.left > 0 && m.t > 5 && Math.abs(aim - m.x) < 5 && f % 2 === 0) {
+    m.left--;
+    const y = py + 36, end = binTop + binH * 0.42, x = px - 2 + (Math.random() * 8 - 4), T = Math.sqrt((2 * (end - y)) / 0.3);
+    m.coins.push({ k: to, x, y, vx: (cx(to) - 2 + (Math.random() - 0.5) * bw * 0.5 - x) / T, vy: 0, end });
   }
-  MARK.forEach((row, y) => [...row].forEach((c, x) => { if (c !== "." && c !== "#") put(left + x * z, top + y * z + jolt, Number(c), z, z); }));
-  if (m.queue > 0 && f % 2 === 0) {
-    m.queue--;
-    let r = Math.random() * 10_000, k = 0;
-    while (k < n - 1 && (r -= s[KEYS[k]]) > 0) k++;
-    if (!s[KEYS[k]]) k = KEYS.findIndex((q) => s[q] > 0);
-    m.bits.push({ k, x: mid, y: 0, leg: 0, px: mid, py: 0, v: 1.6 + Math.random() * 0.7 });
+  KEYS.forEach((k, i) => {
+    const x = cx(i) - Math.floor(bw / 2), on = s[k] > 0;
+    drawBin(k, m.bins[i], put, x, binTop, bw, binH, f, on);
+    if (!on) return;
+    const c = to === i ? 4 : 2;
+    put(x, binTop, c, 1, binH); put(x + bw - 1, binTop, c, 1, binH); put(x - 1, binTop, c, 3, 2); put(x + bw - 2, binTop, c, 3, 2);
+  });
+  const land: Coin[] = [];
+  for (const c of m.coins) {
+    c.x = c.k < 0 ? px - 2 : c.x + c.vx; c.y += c.vy; c.vy += 0.3;
+    if (c.y >= c.end) land.push(c); else coin(put, c.x, c.y, f);
   }
-  for (const b of m.bits) {
-    b.px = b.x; b.py = b.y;
-    if (b.leg === 0) { b.y += b.v; if (b.y >= bus + 1) { b.y = bus + 1; b.leg = 1; } }
-    else if (b.leg === 1) { const d = cx(b.k) - b.x; if (Math.abs(d) <= b.v * 1.3) { b.x = cx(b.k); b.leg = 2; } else b.x += Math.sign(d) * b.v * 1.3; }
-    else { b.y += b.v; if (b.y >= binTop + 3) { b.leg = 3; hit(KEYS[b.k], m.bins[b.k]); } }
-    if (b.y < top + 2 || b.y > top + markH - 1) { put(b.px, b.py, 3, 2, 2); put(b.x, b.y, 5, 2, 2); }
+  for (const c of land) {
+    if (c.k < 0) { m.flash = 1; continue; }
+    const k = KEYS[c.k];
+    if (s[k] > 0) hit(k, m.bins[c.k]);
+    if (m.note?.k !== c.k && m.tax > 0) m.note = { k: c.k, t: 0, text: `+${((m.tax * s[k]) / 10_000).toFixed(3)}` };
   }
-  m.bits = m.bits.filter((b) => b.leg < 3);
-  KEYS.forEach((k, i) => drawBin(k, m.bins[i], put, cx(i) - Math.floor(bw / 2), binTop, bw, binH, f, s[k] > 0));
+  m.coins = m.coins.filter((c) => !land.includes(c));
+  if (dash > 1.2) for (let i = 0; i < 4; i++) put(px - Math.sign(aim - was) * (24 + i * 5 + (f % 3)), 14 + i * 6, 2, 5, 1);
+  for (const [x, y, w, c] of PIG[(f >> 1) % 16]) put(px - PIG_MID + x, py + y, c, w);
+  if (m.note) {
+    const w = wide(m.note.text), x = Math.max(2, Math.min(cols - w - 2, cx(m.note.k) - (w >> 1))), y = binTop + 9 - Math.min(5, m.note.t);
+    put(x - 2, y - 2, 0, w + 4, 9); digits(put, m.note.text, x, y, 5);
+    if (++m.note.t > 34) m.note = null;
+  }
 };
 /** A single route, for the coin page. `pulse` changes when a payout lands. */
 export function RouteScene({ k, pulse = 0 }: { k: Cut; pulse?: number }) {
