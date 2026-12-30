@@ -1,11 +1,12 @@
 import { useCallback, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ago, compact, mcap, units, useApi } from "./lib";
-import { Machine } from "./slip";
+import { Machine, type Shares } from "./slip";
 import { Card, SplitBar, useFlip, useHits } from "./card";
 import { useReceipts } from "./live";
 
 export function Home() {
+  const [shares, setShares] = useState<Shares>({ wallet: 1500, burn: 2500, holders: 2500, liquidity: 1500, vault: 2000 });
   const [sort, setSort] = useState("live"), [text, setText] = useState(""), [view, setView] = useState<"cards" | "list">("cards"), go = useNavigate();
   const { data, error, reload } = useApi<any[]>(`/coins?sort=${sort}&q=${encodeURIComponent(text)}`, 15_000);
   useReceipts(useCallback(() => reload(), []));
@@ -14,11 +15,11 @@ export function Home() {
     <>
       <section className="hero">
         <div className="pitch">
-          <h1>Every trade is taxed. Choose what the tax does.</h1>
-          <p>Launch on Pump.fun and split the creator fee between burns, holders, liquidity and vaults. The split locks when the coin goes live.</p>
-          <div className="row"><Link to="/launch" className="btn big">Launch a coin</Link><Link to="/vaults" className="btn big ghost">See the vaults</Link></div>
+          <h1>Tax that works.</h1>
+          <p>Every trade on your coin pays a small tax. Switch on what it should do, then launch on Pump.fun.</p>
+          <div className="row"><Link to="/launch" state={{ shares }} className="btn huge">Launch with this split</Link><Link to="/docs" className="more">How it works</Link></div>
         </div>
-        <Machine />
+        <Machine shares={shares} setShares={setShares} />
       </section>
       <section>
         <div className="bar">

@@ -123,7 +123,7 @@ export const machine = (): MachineState => ({ bits: [], bins: KEYS.map(bin), fla
 export const feed = (m: MachineState, n: number) => { m.queue += n; m.flash = 1; };
 export const machineScene = (m: MachineState, share: () => Record<Cut, number>): Frame => (put, cols, rows, f) => {
   const s = share(), n = KEYS.length, mid = Math.floor(cols / 2), slot = cols / n, bw = Math.floor(slot) - 3;
-  const markH = MARK.length, top = 10, bus = top + markH + 6, binTop = bus + 8, binH = rows - binTop;
+  const z = cols > 110 ? 2 : 1, markH = MARK.length * z, top = 7, bus = top + markH + 5, binTop = bus + 8, binH = rows - binTop;
   const cx = (i: number) => Math.floor(slot * (i + 0.5));
   m.flash *= 0.9;
   // Pipes, drawn only to the routes in use.
@@ -133,8 +133,13 @@ export const machineScene = (m: MachineState, share: () => Record<Cut, number>):
   KEYS.forEach((k, i) => { if (s[k] > 0) put(cx(i) - 1, bus, 1, 3, binTop - bus); });
   // The pig is the machine: tax goes in the top, and it jolts each time a trade lands.
   const jolt = m.flash > 0.2 ? f % 2 : 0;
-  put(mid - 9, top + jolt, 0, 18, markH);
-  MARK.forEach((row, y) => [...row].forEach((c, x) => { if (c !== ".") put(mid - 9 + x, top + y + jolt, c === "#" ? 3 : m.flash > 0.5 && c === "4" ? 5 : Number(c)); }));
+  const up = f % 14 < 7, left = mid - 9 * z;
+  // Two wings, beating faster when there is money coming through.
+  for (const s of [0, 1]) for (let i = 0; i < 9; i++) for (let q = 0; q < 3; q++) {
+    const wx = s ? left + (17 + i) * z : left - i * z, wy = top + jolt + (7 + (up ? -i * 0.75 : i * 0.45) + q * 1.6) * z;
+    if (i < 9 - q * 2) put(wx, wy, q === 0 ? 5 : q === 1 ? 4 : 3, z, Math.ceil(1.6 * z));
+  }
+  MARK.forEach((row, y) => [...row].forEach((c, x) => { if (c !== "." && c !== "#") put(left + x * z, top + y * z + jolt, Number(c), z, z); }));
   if (m.queue > 0 && f % 2 === 0) {
     m.queue--;
     let r = Math.random() * 10_000, k = 0;
@@ -147,7 +152,7 @@ export const machineScene = (m: MachineState, share: () => Record<Cut, number>):
     if (b.leg === 0) { b.y += b.v; if (b.y >= bus + 1) { b.y = bus + 1; b.leg = 1; } }
     else if (b.leg === 1) { const d = cx(b.k) - b.x; if (Math.abs(d) <= b.v * 1.3) { b.x = cx(b.k); b.leg = 2; } else b.x += Math.sign(d) * b.v * 1.3; }
     else { b.y += b.v; if (b.y >= binTop + 3) { b.leg = 3; hit(KEYS[b.k], m.bins[b.k]); } }
-    if (b.y < top || b.y > top + markH) { put(b.px, b.py, 3, 2, 2); put(b.x, b.y, 5, 2, 2); }
+    if (b.y < top + 2 || b.y > top + markH - 1) { put(b.px, b.py, 3, 2, 2); put(b.x, b.y, 5, 2, 2); }
   }
   m.bits = m.bits.filter((b) => b.leg < 3);
   KEYS.forEach((k, i) => drawBin(k, m.bins[i], put, cx(i) - Math.floor(bw / 2), binTop, bw, binH, f, s[k] > 0));

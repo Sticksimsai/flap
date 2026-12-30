@@ -9,7 +9,7 @@ export function Footer({ status, beat }: { status: any; beat: number }) {
     <footer>
       <div className="foot">
         <div className="fsay">
-          <h2>Programmable tax coins on Pump.fun</h2>
+          <h2>Tax that works.</h2>
           <Link to="/launch" className="btn">Launch a coin</Link>
           {status && <Link to="/setup" className={`fstate ${status.ready ? "on" : ""}`}><i />{status.sample ? "Preview with sample coins" : status.ready ? "Launches are open" : "Launches aren't open yet"}</Link>}
         </div>

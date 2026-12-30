@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { CUTS, api, pct, useApi } from "./lib";
 import { Slip, flip, type Shares } from "./slip";
 import { Card } from "./card";
@@ -25,7 +25,10 @@ export function Launch({ status }: { status: any }) {
   const { account } = useWallet(), { data: pairs } = useApi<any[]>("/pairs");
   const [f, setF] = useState({ name: "", symbol: "", description: "", x: "", telegram: "", website: "", buy: "" });
   const [image, setImage] = useState(""), [pair, setPair] = useState<any>(null), [custom, setCustom] = useState(""), [tax, setTax] = useState("1");
-  const [shares, setShares] = useState<Shares>({ wallet: 2000, burn: 4000, holders: 4000, liquidity: 0, vault: 0 });
+  // A split set on the home page comes along, as long as it still adds up.
+  const sent = (useLocation().state as any)?.shares as Shares | undefined;
+  const [shares, setShares] = useState<Shares>(() => sent && CUTS.every((c) => Number.isInteger(sent[c.key]) && sent[c.key] >= 0) && CUTS.reduce((n, c) => n + sent[c.key], 0) === 10_000
+    ? sent : { wallet: 2000, burn: 4000, holders: 4000, liquidity: 0, vault: 0 });
   const [wallet, setWallet] = useState(""), [minHold, setMinHold] = useState("100000"), [tpl, setTpl] = useState("season"), [rows, setRows] = useState<Params[]>([blank("season")]);
   const [error, setError] = useState(""), [steps, setSteps] = useState<Step[] | null>(null), [mint, setMint] = useState("");
   const p = pair ?? pairs?.[0], busy = steps?.some((s) => s.state === "now") ?? false;
