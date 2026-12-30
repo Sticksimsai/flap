@@ -39,7 +39,7 @@ export function flip(s: Shares, k: Cut): Shares {
 }
 
 const TRADES: [string, number][] = [["Buy", 12.4], ["Sell", 3.1], ["Buy", 40], ["Buy", 0.8], ["Sell", 7.6]];
-export function Machine({ shares, setShares }: { shares: Shares; setShares: (s: Shares) => void }) {
+export function Machine({ shares, setShares, hot }: { shares: Shares; setShares: (s: Shares) => void; hot: Cut | null }) {
   const m = useMemo(machine, []);
   const live = useRef(shares), [n, setN] = useState(0);
   live.current = shares;
@@ -57,7 +57,7 @@ export function Machine({ shares, setShares }: { shares: Shares; setShares: (s: 
       <p className="intake" key={n}><span>Example</span>{side} {size} SOL<b>Tax {(size / 100).toFixed(3)} SOL</b></p>
       <Pixels scene={scene} cell={4} className="machinepix" label="Tax from a trade dropping into a splitter and out to the routes that are switched on" />
       <div className="bins" role="group" aria-label="Switch routes on and off">
-        {CUTS.map((c) => <button key={c.key} type="button" aria-pressed={shares[c.key] > 0} onClick={() => { setShares(flip(shares, c.key)); feed(m, 6); }}><i className="led" />{c.name}<b>{shares[c.key] ? pct(shares[c.key]) : "Off"}</b></button>)}
+        {CUTS.map((c) => <button key={c.key} type="button" className={hot === c.key ? "hot" : ""} aria-pressed={shares[c.key] > 0} onClick={() => { setShares(flip(shares, c.key)); feed(m, 6); }}><i className="led" />{c.name}<b>{shares[c.key] ? pct(shares[c.key]) : "Off"}</b></button>)}
       </div>
     </div>
   );

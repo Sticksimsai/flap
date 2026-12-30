@@ -1,12 +1,36 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ago, compact, mcap, units, useApi } from "./lib";
+import { CUTS, ago, compact, mcap, units, useApi, type Cut } from "./lib";
 import { Machine, type Shares } from "./slip";
 import { Card, SplitBar, useFlip, useHits } from "./card";
 import { useReceipts } from "./live";
 
+const SAYS: Record<Cut, string> = { wallet: "pays you.", burn: "burns.", holders: "pays holders.", liquidity: "adds liquidity.", vault: "fills vaults." };
+/** Steps through "works." and then each route that is switched on. */
+function useJob(shares: Shares): Cut | null {
+  const [job, setJob] = useState<Cut | null>(null), live = useRef(shares);
+  live.current = shares;
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => {
+      if (document.hidden) return;
+      setJob((j) => { const on = CUTS.map((c) => c.key).filter((k) => live.current[k] > 0), all: (Cut | null)[] = [null, ...on]; return all[(all.indexOf(j) + 1) % all.length]; });
+    }, 2300);
+    return () => clearInterval(t);
+  }, []);
+  return job && shares[job] > 0 ? job : null;
+}
+function Headline({ job }: { job: Cut | null }) {
+  const word = job ? SAYS[job] : "works.";
+  return (
+    <h1 aria-label="Tax that works."><span aria-hidden="true">Tax that</span>
+      <span aria-hidden="true" key={word} className={`job j-${job ?? "all"}`}>{[...word].map((c, i) => <i key={i} style={{ "--i": i } as any}>{c === " " ? "\u00a0" : c}</i>)}</span></h1>
+  );
+}
+
 export function Home() {
   const [shares, setShares] = useState<Shares>({ wallet: 1500, burn: 2500, holders: 2500, liquidity: 1500, vault: 2000 });
+  const job = useJob(shares);
   const [sort, setSort] = useState("live"), [text, setText] = useState(""), [view, setView] = useState<"cards" | "list">("cards"), go = useNavigate();
   const { data, error, reload } = useApi<any[]>(`/coins?sort=${sort}&q=${encodeURIComponent(text)}`, 15_000);
   useReceipts(useCallback(() => reload(), []));
@@ -15,11 +39,11 @@ export function Home() {
     <>
       <section className="hero">
         <div className="pitch">
-          <h1>Tax that works.</h1>
+          <Headline job={job} />
           <p>Every trade on your coin pays a small tax. Switch on what it should do, then launch on Pump.fun.</p>
           <div className="row"><Link to="/launch" state={{ shares }} className="btn huge">Launch with this split</Link><Link to="/docs" className="more">How it works</Link></div>
         </div>
-        <Machine shares={shares} setShares={setShares} />
+        <Machine shares={shares} setShares={setShares} hot={job} />
       </section>
       <section>
         <div className="bar">
